@@ -1,4 +1,4 @@
-import { stub, tag } from "./setup.ts";
+import { Reply, stub, tag } from "./setup.ts";
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { sql, closeDb } from "@aihot/backend/db";
@@ -13,7 +13,9 @@ const source = `reading-${tag()}`;
 let answer = { sections: [{ heading: "發生什麼事", paragraphs: ["研究團隊公開了新的評測結果，結果只適用於這次實驗。"] }, { heading: "背景與限制", paragraphs: ["測試使用固定樣本，原文沒有提供正式上線時程。"] }] };
 let requestText = "";
 let duringResponse: (() => Promise<void>) | null = null;
+let rejectNext = false;
 const provider = await stub(async (_hit, req) => {
+  if (rejectNext) { rejectNext = false; return new Reply(400, { error: { type: "invalid_request_error", message: "bad request" } }); }
   requestText = req.body;
   if (duringResponse) { const run = duringResponse; duringResponse = null; await run(); }
   return { choices: [{ message: { content: typeof answer === "string" ? answer : JSON.stringify(answer) } }], usage: { prompt_tokens: 10, completion_tokens: 10 } };
@@ -85,6 +87,16 @@ test("只有一段摘要、格式錯或模型判斷材料不足時結案為空�
     await setVisibility(id, { visibility: "withdrawn", reason: "測試清理", version: 0 }, "test");
   }
 });
+test("服務商拒收（回執 failed）後下一輪重新整理，不永遠卡住日報", async () => {
+  const id = await article("rejected");
+  answer = { sections: [{ heading: "發生什麼事", paragraphs: ["研究團隊公開了新的評測結果，結果只適用於這次實驗。"] }, { heading: "背景與限制", paragraphs: ["測試使用固定樣本，原文沒有提供正式上線時程。"] }] };
+  rejectNext = true;
+  await assert.rejects(composeArticleReading(id));
+  const [r] = await sql<{ status: string }[]>`SELECT status FROM receipts WHERE purpose='article_reading' AND subject LIKE ${`article:${id}@%`}`;
+  assert.equal(r!.status, "failed");
+  assert.equal((await composeArticleReading(id)).status, "written");
+});
+
 test("多個小標擠在同一個物件時拆回各自的小標，不當成格式錯", async () => {
   const id = await article("merged-sections");
   answer = '{"sections":[{"heading":"發生什麼事","paragraphs":["研究團隊公開了新的評測結果，結果只適用於這次實驗。"],"heading":"背景與限制","paragraphs":["測試使用固定樣本，原文沒有提供正式上線時程。"]}]}' as unknown as typeof answer;

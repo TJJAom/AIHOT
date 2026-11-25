@@ -78,7 +78,8 @@ export async function composeArticleReading(articleId: string, expectedHash?: st
   // 為 JSON 包裝與取樣參數保留空間；長材料明確停止，不默默截去後半。
   if (Buffer.byteLength(JSON.stringify({ system: SYSTEM, user })) > 190_000) throw new Error(`文章 ${articleId} 完整材料超過單次閱讀整理上限，需先核對分段方案`);
   const subject = `article:${articleId}@${input.revision}:${hash}`;
-  const unresolved = await sql`SELECT id,status FROM receipts WHERE purpose='article_reading' AND subject=${subject} AND status IN ('pending','unknown','failed')`;
+  // failed 是服務商沒有接（例如額度用完）或回覆不可用，可以再送；只等結果不明的回執。
+  const unresolved = await sql`SELECT id,status FROM receipts WHERE purpose='article_reading' AND subject=${subject} AND status IN ('pending','unknown')`;
   if (unresolved.length) throw new Error(`文章 ${articleId} 有未核對的整理回執，不自動重送`);
   let response;
   try {
