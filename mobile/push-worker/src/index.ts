@@ -251,8 +251,11 @@ async function runCycle(env: Env, opts: { dryRun: boolean }): Promise<CycleRepor
   report.newSelected = newSelected.map((i) => i.id);
   report.newAll = newAll.map((i) => i.id);
 
-  const union = new Set([...all.map((i) => i.id), ...selected.map((i) => i.id), ...seen]);
-  const nextSeen = [...union].slice(-SEEN_CAP);
+  // 這一輪抓到的文章排在最後，截到上限時丟掉的是最舊的；原本把新文章排在前面，
+  // 已見清單滿 800 筆後新文章一寫就被截掉，同一批會每 5 分鐘重推，直到超過 6 小時。
+  const feedIds = [...selected.map((i) => i.id), ...all.map((i) => i.id)];
+  const inFeed = new Set(feedIds);
+  const nextSeen = [...new Set([...seen.filter((id) => !inFeed.has(id)), ...feedIds])].slice(-SEEN_CAP);
 
   if (seeded) {
     // 第一次執行只記錄現狀，不推送，避免把既有幾十篇一次全推出去。
