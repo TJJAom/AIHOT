@@ -36,6 +36,10 @@ test("a daily with nothing judged in its window is refused, not published as a q
   await assert.rejects(composeDaily(date), /nothing judged/);
   const [row] = await sql`SELECT 1 FROM reports WHERE kind = 'daily' AND key = ${date}`;
   assert.equal(row, undefined);
+  // 站長說明原因（例如暫停收集）時，空窗出成安靜的一期。
+  await composeDaily(date, "暫停收集期間沒有文章");
+  const [quiet] = await sql<{ title: string }[]>`SELECT content->'lead'->>'title' AS title FROM reports WHERE kind = 'daily' AND key = ${date}`;
+  assert.ok(quiet?.title);
 });
 
 test("手動補刊使用實際日界與截止，等所有公開文章含非精選完成正文後才發布", async () => {

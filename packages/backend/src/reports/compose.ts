@@ -98,7 +98,8 @@ export async function composeDaily(date: string, reason?: string, window?: { sta
   await assertDailyReady(start, end);
   const edition = await dailyEdition(date, start, end);
   // Nothing judged in the window is a failure upstream, not a quiet day: the run fails and is caught up later.
-  if (edition.entries.length === 0 && edition.stats.judgedReports === 0) throw new Error(`daily ${date}: nothing judged in its window`);
+  // 站長說明原因重出時（例如刻意暫停收集），這段空窗照實出成安靜的一期，排程不再每半小時重試。
+  if (edition.entries.length === 0 && edition.stats.judgedReports === 0 && reason === undefined) throw new Error(`daily ${date}: nothing judged in its window`);
   const issue = arrangeDaily(edition.entries);
   const [lead, ...rest] = issue.main;
   const content = {
