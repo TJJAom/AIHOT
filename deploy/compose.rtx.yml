@@ -8,8 +8,7 @@ services:
     memswap_limit: 2g
     environment:
       MODEL_CALLS_ENABLED: "true"
-      # 2026-11-27 Tom 要求暫停收集文章；恢復時改回 "true" 並重建 worker。
-      COLLECT_ENABLED: "false"
+      COLLECT_ENABLED: "true"
       # 2026-11-25 16:00 起改回 Claude Haiku 5.5（關閉思考，原生 Messages API），金鑰為 .env 的 ANTHROPIC_API_KEY。
       # 換回 OpenAI：LLM_BASE_URL https://api.openai.com/v1、LLM_API_KEY ${OPENAI_API_KEY:-}、LLM_MODEL gpt-6-luna、
       # LLM_EXTRA_JSON '{"reasoning_effort":"none"}'、LLM_REASONING_TOKENS "0"、LLM_JSON_MODE "true"。
