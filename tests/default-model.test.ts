@@ -9,7 +9,7 @@ import { upsertMaterial } from "@aihot/backend/content/materials";
 import { analyzeArticle } from "@aihot/backend/editorial/analyze";
 import { CAPABILITIES, type Capability } from "@aihot/backend/editorial/models";
 import { stopBoss } from "@aihot/backend/jobs/queue";
-import { chatJson } from "@aihot/backend/providers/llm";
+import { chatJson, extractJson } from "@aihot/backend/providers/llm";
 import { z } from "zod";
 
 // Nothing chosen per step: every capability falls back to the `default` model (a step the site
@@ -130,4 +130,10 @@ test("an Anthropic base URL goes to the Messages API with the site's extra field
     globalThis.fetch = realFetch;
     process.env = saved;
   }
+});
+
+test("a model that answers, corrects itself in prose and answers again is read by its last JSON object", () => {
+  const raw = '{"label":"PASS","reason":"材料不足以確認，需等待補材料"}\n\nWait — I must output only the JSON, valid. Let me reconsider: "BLOCK" needs {positive} evidence.\n\n{"label":"BLOCK","reason":"描述為資料儀表板外掛，無 AI 功能"}';
+  assert.deepEqual(extractJson(raw), { label: "BLOCK", reason: "描述為資料儀表板外掛，無 AI 功能" });
+  assert.deepEqual(extractJson('前言 {"a":{"b":"}"}} 結語'), { a: { b: "}" } });
 });

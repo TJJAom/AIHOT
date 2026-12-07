@@ -85,9 +85,33 @@ export function extractJson(text: string): unknown {
   const body = t.slice(start, end + 1);
   try {
     return JSON.parse(body);
-  } catch {
-    return JSON.parse(escapeControlCharsInStrings(body));
+  } catch (error) {
+    try {
+      return JSON.parse(escapeControlCharsInStrings(body));
+    } catch {
+      // 不開 JSON 模式的模型（Claude Haiku）偶爾先答一次、寫一段自我修正，再給一個 JSON：取最後一個完整物件。
+      const last = topLevelObjects(body).at(-1);
+      if (last === undefined || last === body) throw error;
+      return JSON.parse(escapeControlCharsInStrings(last));
+    }
   }
+}
+
+/** 依序找出文字中各個最外層 {…}（略過字串裡的括號）。 */
+function topLevelObjects(text: string): string[] {
+  const found: string[] = [];
+  let depth = 0, from = -1, inString = false, escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = depth > 0;
+    else if (ch === "{") { if (depth++ === 0) from = i; }
+    else if (ch === "}" && depth > 0 && --depth === 0) found.push(text.slice(from, i + 1));
+  }
+  return found;
 }
 
 /** Models sometimes emit raw newlines or tabs inside JSON strings (multi-line posts); escape only those. */
