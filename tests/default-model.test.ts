@@ -137,3 +137,8 @@ test("a model that answers, corrects itself in prose and answers again is read b
   assert.deepEqual(extractJson(raw), { label: "BLOCK", reason: "描述為資料儀表板外掛，無 AI 功能" });
   assert.deepEqual(extractJson('前言 {"a":{"b":"}"}} 結語'), { a: { b: "}" } });
 });
+
+test("NUL characters in a model answer are dropped, since Postgres cannot store them", () => {
+  assert.deepEqual(extractJson('{"sections":[{"heading":"洪水","paragraphs":["負責易\\u0000漲的上游流域"]}]}'),
+    { sections: [{ heading: "洪水", paragraphs: ["負責易漲的上游流域"] }] });
+});

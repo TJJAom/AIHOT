@@ -76,6 +76,21 @@ export interface ChatJsonResult<T> {
 }
 
 export function extractJson(text: string): unknown {
+  return withoutNul(parseModelJson(text));
+}
+
+/**
+ * 模型偶爾在字串裡吐出 \u0000（12/9 整理一篇文章時出現），Postgres 的 jsonb／text 存不進 NUL，
+ * 那篇會每 5 分鐘重送都寫不進去、擋住日報。解析後把 NUL 字元拿掉。
+ */
+function withoutNul(value: unknown): unknown {
+  if (typeof value === "string") return value.includes("\u0000") ? value.replaceAll("\u0000", "") : value;
+  if (Array.isArray(value)) return value.map(withoutNul);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutNul(v)]));
+  return value;
+}
+
+function parseModelJson(text: string): unknown {
   let t = text.trim();
   const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(t);
   if (fence) t = fence[1]!;
