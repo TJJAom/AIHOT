@@ -75,22 +75,18 @@ export interface ChatJsonResult<T> {
   usage: Record<string, unknown> | null;
 }
 
-export function extractJson(text: string): unknown {
-  return withoutNul(parseModelJson(text));
-}
-
 /**
- * 模型偶爾在字串裡吐出 \u0000（12/9 整理一篇文章時出現），Postgres 的 jsonb／text 存不進 NUL，
- * 那篇會每 5 分鐘重送都寫不進去、擋住日報。解析後把 NUL 字元拿掉。
+ * Postgres 存不進的字元：NUL（\u0000）與落單的代理字元。模型偶爾在字串裡吐出這些（12/9 一篇整理出現 \u0000），
+ * 寫入 jsonb／text 時整筆被拒，該篇每輪重試都失敗、擋住日報。解析後一律清掉，所有 chatJson 回覆都經過這裡。
  */
-function withoutNul(value: unknown): unknown {
-  if (typeof value === "string") return value.includes("\u0000") ? value.replaceAll("\u0000", "") : value;
-  if (Array.isArray(value)) return value.map(withoutNul);
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutNul(v)]));
+export function storable(value: unknown): unknown {
+  if (typeof value === "string") return value.replaceAll("\u0000", "").toWellFormed();
+  if (Array.isArray(value)) return value.map(storable);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, storable(v)]));
   return value;
 }
 
-function parseModelJson(text: string): unknown {
+export function extractJson(text: string): unknown {
   let t = text.trim();
   const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(t);
   if (fence) t = fence[1]!;
@@ -310,7 +306,7 @@ async function chatOnceReady<S extends z.ZodType>(opts: ChatJsonOptions<S>, circ
   const content = response.choices?.[0]?.message?.content ?? "";
   let parsed: z.infer<S>;
   try {
-    parsed = opts.schema.parse(opts.parse ? opts.parse(content) : extractJson(content));
+    parsed = opts.schema.parse(storable(opts.parse ? opts.parse(content) : extractJson(content)));
   } catch (error) {
     // Unusable output: record it and let a later attempt pay for a fresh answer. A reasoning model that
     // reasoned up to the output limit leaves an empty or cut-off answer; say so, and where to give it room.

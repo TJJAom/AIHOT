@@ -9,7 +9,7 @@ import { upsertMaterial } from "@aihot/backend/content/materials";
 import { analyzeArticle } from "@aihot/backend/editorial/analyze";
 import { CAPABILITIES, type Capability } from "@aihot/backend/editorial/models";
 import { stopBoss } from "@aihot/backend/jobs/queue";
-import { chatJson, extractJson } from "@aihot/backend/providers/llm";
+import { chatJson, extractJson, storable } from "@aihot/backend/providers/llm";
 import { z } from "zod";
 
 // Nothing chosen per step: every capability falls back to the `default` model (a step the site
@@ -138,7 +138,7 @@ test("a model that answers, corrects itself in prose and answers again is read b
   assert.deepEqual(extractJson('前言 {"a":{"b":"}"}} 結語'), { a: { b: "}" } });
 });
 
-test("NUL characters in a model answer are dropped, since Postgres cannot store them", () => {
-  assert.deepEqual(extractJson('{"sections":[{"heading":"洪水","paragraphs":["負責易\\u0000漲的上游流域"]}]}'),
-    { sections: [{ heading: "洪水", paragraphs: ["負責易漲的上游流域"] }] });
+test("characters Postgres cannot store (NUL, lone surrogates) are dropped from a model answer", () => {
+  assert.deepEqual(storable(extractJson('{"sections":[{"heading":"洪水","paragraphs":["負責易\\u0000漲的上游流域","壞\\ud83d字"]}]}')),
+    { sections: [{ heading: "洪水", paragraphs: ["負責易漲的上游流域", "壞\uFFFD字"] }] });
 });
