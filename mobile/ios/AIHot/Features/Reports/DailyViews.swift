@@ -349,7 +349,7 @@ private struct ReportActions: View {
             .buttonStyle(CardPressStyle())
             Spacer(minLength: 0)
             Text("約 \(report.readingMinutes) 分鐘讀完")
-                .font(AppFont.ui(12)).foregroundStyle(palette.text4).lineLimit(1)
+                .font(AppFont.ui(12)).foregroundStyle(palette.text4).lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(.top, 16)
         .sheet(item: $shareCard) { card in ShareCardSheet(content: card) }
@@ -358,7 +358,7 @@ private struct ReportActions: View {
     private func pill(icon: String, text: String, filled: Bool) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 13, weight: .semibold))
-            Text(text).font(AppFont.ui(13.5, .semibold))
+            Text(text).font(AppFont.ui(13.5, .semibold)).lineLimit(1).fixedSize(horizontal: true, vertical: false)
         }
         .foregroundStyle(filled ? palette.accentContrast : palette.text2)
         .padding(.horizontal, 16).frame(height: 36)
