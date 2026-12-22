@@ -9,7 +9,10 @@ struct StoryDetailView: View {
     var body: some View {
         Group {
             switch state {
-            case .idle, .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .idle, .loading:
+                FeedSkeleton(count: 4, timeline: false)
+                    .padding(.horizontal, 20).padding(.top, 16)
+                    .frame(maxHeight: .infinity, alignment: .top)
             case let .failed(error): ErrorStateView(error: error) { await load() }
             case let .loaded(story): content(story)
             }
@@ -76,9 +79,9 @@ struct StoryDetailView: View {
                                     }
                                 }
                                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                                .cardSurface(palette)
+                                .cardSurface(radius: 12)
                             }
-                            .buttonStyle(CardPressStyle())
+                            .buttonStyle(.pressable)
                         }
                     }
                 }
@@ -97,7 +100,7 @@ struct StoryDetailView: View {
                     sectionTitle("相關主題", note: nil)
                     FlowLayout(spacing: 8) {
                         ForEach(story.topics) { t in
-                            NavigationLink(value: Route.topic(slug: t.slug)) { Badge(text: t.name, tone: .accent) }.buttonStyle(.plain)
+                            NavigationLink(value: Route.topic(slug: t.slug)) { Badge(text: t.name, tone: .accent) }.buttonStyle(.pressable)
                         }
                     }
                 }

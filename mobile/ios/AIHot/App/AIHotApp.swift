@@ -8,6 +8,7 @@ struct AIHotApp: App {
     @State private var themeStore = ThemeStore()
     @State private var favorites = FavoritesStore()
     @State private var readStore = ReadStore()
+    @State private var readingQueue = ReadingQueue()
     @State private var speech = SpeechPlayer()
 
     var body: some Scene {
@@ -18,6 +19,7 @@ struct AIHotApp: App {
             .environment(themeStore)
             .environment(favorites)
             .environment(readStore)
+            .environment(readingQueue)
             .environment(speech)
             .environment(appDelegate.push)
             .environment(appDelegate.router)

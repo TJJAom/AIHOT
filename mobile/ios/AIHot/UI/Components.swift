@@ -6,6 +6,8 @@ import UIKit
 enum AppFont {
     static func ui(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font { .system(size: size, weight: weight) }
     static func mono(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font { .system(size: size, weight: weight, design: .monospaced) }
+    /// 大數字：圓體、等寬數字。
+    static func figure(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font { .system(size: size, weight: weight, design: .rounded).monospacedDigit() }
 }
 
 // MARK: 小元件
@@ -37,28 +39,37 @@ struct SourceAvatar: View {
     }
 }
 
-/// 「AI 評分 | 78」藥丸，依分級上色（85+ 暖紅、70+ 強調色、其餘灰）。
-struct ScoreLabel: View {
+/// AI 評分環：一圈弧線表示 0–100，中間是分數（85+ 暖紅、70+ 強調色、其餘灰）。
+struct ScoreRing: View {
     @Environment(\.palette) private var palette
     let score: Int?
-    var compact = false
+    var size: CGFloat = 30
+    /// 大的環在分數下面多寫「AI 評分」，出現時弧線從零畫到分數（速覽用）；列表上的小環不動。
+    var labeled = false
+    @State private var shown = false
 
     var body: some View {
         if let score {
-            let (fg, bg, ring): (Color, Color, Color) = score >= 85 ? (palette.hot, palette.hotSoft, palette.hot.opacity(0.25))
-                : score >= 70 ? (palette.accent, palette.accentSoft, palette.accent.opacity(0.2))
-                : (palette.text4, .clear, palette.lineSoft)
-            HStack(spacing: 5) {
-                if !compact {
-                    Text("AI 評分").font(AppFont.ui(11, .medium)).opacity(0.8)
-                    Rectangle().fill(fg.opacity(0.25)).frame(width: 1, height: 10)
+            let tone: Color = score >= 85 ? palette.hot : score >= 70 ? palette.accent : palette.text4
+            let fraction = CGFloat(min(100, max(0, score))) / 100
+            let width = size * 0.085
+            ZStack {
+                Circle().stroke(tone.opacity(0.16), lineWidth: width)
+                Circle()
+                    .trim(from: 0, to: labeled && !shown ? 0 : fraction)
+                    .stroke(tone, style: StrokeStyle(lineWidth: width, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: 0) {
+                    Text("\(score)").font(AppFont.figure(size * 0.37)).foregroundStyle(tone)
+                    if labeled {
+                        Text("AI 評分").font(.system(size: size * 0.13, weight: .medium)).foregroundStyle(palette.text4)
+                    }
                 }
-                Text("\(score)").font(AppFont.mono(12.5, .bold))
             }
-            .foregroundStyle(fg)
-            .padding(.horizontal, 8).frame(height: 20)
-            .background(bg, in: Capsule())
-            .overlay(Capsule().strokeBorder(ring, lineWidth: 1))
+            .frame(width: size, height: size)
+            .onAppear { if labeled { withAnimation(.easeOut(duration: 0.7)) { shown = true } } }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("AI 評分 \(score)")
         }
     }
 }
@@ -89,6 +100,25 @@ struct Badge: View {
     }
 }
 
+/// 分類小標：色點加分類名，顏色照分類（單色主題用強調色）。
+struct CategoryChip: View {
+    @Environment(\.palette) private var palette
+    @Environment(\.themeStyle) private var style
+    let key: String?
+
+    var body: some View {
+        if let label = Category.label(for: key) {
+            let tint = Category.tint(for: key, palette, monochrome: style.monochrome)
+            HStack(spacing: 4) {
+                Circle().fill(tint).frame(width: 6, height: 6)
+                Text(label).font(AppFont.ui(11.5, .semibold)).foregroundStyle(tint)
+            }
+            .padding(.leading, 6).padding(.trailing, 8).frame(height: 20)
+            .background(tint.opacity(palette.isDark ? 0.16 : 0.1), in: Capsule())
+        }
+    }
+}
+
 /// 「只看未讀」這類可疊加的篩選：帶勾選圈的藥丸。
 struct ToggleChip: View {
     @Environment(\.palette) private var palette
@@ -116,13 +146,14 @@ struct ToggleChip: View {
             .overlay(Capsule().strokeBorder(on ? palette.accent.opacity(0.35) : palette.lineStrong, lineWidth: 1))
         }
         .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: on)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
-/// 一組互斥的藥丸分頁（網頁版 PillTabs）：灰底槽，選中者白底；深色主題改用一層淡亮色，選中的永遠比槽亮。
+/// 一組互斥的藥丸分頁（網頁版 PillTabs）：灰底槽，選中者白底；深色主題的卡片色和槽幾乎一樣，改用一層淡亮色。
 struct PillTabs<Key: Hashable>: View {
     @Environment(\.palette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var cells
     let items: [(key: Key, label: String)]
     @Binding var selected: Key
@@ -152,8 +183,8 @@ struct PillTabs<Key: Hashable>: View {
         .background {
             // 選中的底色整列只有一個，跟著選中那一格的位置滑過去；放在整列後面，經過時不會蓋住別格的字。
             if items.contains(where: { $0.key == selected }) {
-                Capsule().fill(colorScheme == .dark ? palette.text.opacity(0.16) : palette.surface)
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.06), radius: 2, y: 1)
+                Capsule().fill(palette.isDark ? palette.text.opacity(0.16) : palette.surface)
+                    .shadow(color: .black.opacity(palette.isDark ? 0 : 0.06), radius: 2, y: 1)
                     .matchedGeometryEffect(id: selected, in: cells, isSource: false)
             }
         }
@@ -195,6 +226,65 @@ struct SourceLine: View {
     }
 }
 
+/// 分頁頂欄右側的圓形圖示鈕；active 時以強調色填滿。
+struct HeaderIconButton: View {
+    @Environment(\.palette) private var palette
+    let systemName: String
+    let label: String
+    var active = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(active ? palette.accentContrast : palette.text2)
+                .frame(width: 34, height: 34)
+                .background(active ? palette.accent : palette.sunk, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+// MARK: 按壓與捲動
+
+/// 卡片類連結的按壓回饋：按下時略縮、略暗，放開彈回。不改版面大小。
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.72), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressableStyle {
+    static var pressable: PressableStyle { PressableStyle() }
+}
+
+/// 卡片捲進、捲出畫面時淡入淡出並略縮；開了「減少動態效果」就不做。
+struct ScrollFade: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if reduceMotion {
+            content
+        } else {
+            // 只在卡片剛露出四分之一時作用，露出來之後就是完整的樣子，不影響閱讀。
+            content.scrollTransition(.interactive.threshold(.visible(0.25))) { view, phase in
+                view
+                    .opacity(phase.isIdentity ? 1 : 0.4)
+                    .scaleEffect(phase.isIdentity ? 1 : 0.97)
+            }
+        }
+    }
+}
+
+extension View {
+    func scrollFade() -> some View { modifier(ScrollFade()) }
+}
+
 // MARK: 日期列與時間軸
 
 /// 日期列：「11月4日 ⌄ 星期三 · 11 條 …… 只看未讀」，貼頂、底色 daybar。
@@ -204,6 +294,8 @@ struct DayHeader<Aside: View>: View {
     let count: Int?
     var collapsed: Bool = false
     var onToggle: (() -> Void)? = nil
+    /// 有給就在右邊多一個選單：這一天全部標為已讀。
+    var onMarkRead: (() -> Void)? = nil
     @ViewBuilder var aside: () -> Aside
 
     var body: some View {
@@ -217,6 +309,19 @@ struct DayHeader<Aside: View>: View {
             }
             Spacer(minLength: 0)
             aside()
+            if let onMarkRead {
+                Menu {
+                    Button { onMarkRead() } label: { Label("這一天全部標為已讀", systemImage: "checkmark.circle") }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(palette.text4)
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .padding(.trailing, -10)
+                .accessibilityLabel("這一天的更多操作")
+            }
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
@@ -237,7 +342,7 @@ struct DayHeader<Aside: View>: View {
                 Text(DateText.weekdayShort(day))
                 if let count { Text(" · \(count) 條") }
             }
-            .font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+            .font(AppFont.ui(12.5)).foregroundStyle(palette.text4).lineLimit(1)
         }
     }
 }
@@ -248,6 +353,8 @@ struct TimelineSlot<Content: View>: View {
     let at: String
     var isFirst = false
     var isLast = false
+    /// 節點的顏色；不給就用強調色。列表用分類色，一眼看得出這一天各類的分布。
+    var tint: Color? = nil
     @ViewBuilder var content: () -> Content
 
     private let dotY: CGFloat = 25
@@ -273,7 +380,7 @@ struct TimelineSlot<Content: View>: View {
                 Circle()
                     .fill(palette.background)
                     .frame(width: 15, height: 15)
-                    .overlay(Circle().fill(palette.accent).frame(width: 7, height: 7))
+                    .overlay(Circle().fill(tint ?? palette.accent).frame(width: 7, height: 7))
                     .padding(.top, dotY - 7.5)
             }
             .frame(width: 18)
@@ -284,103 +391,7 @@ struct TimelineSlot<Content: View>: View {
     }
 }
 
-// MARK: 列表卡片（網頁版 FeedItem）
-
-struct FeedCard: View {
-    @Environment(\.palette) private var palette
-    @Environment(ReadStore.self) private var readStore
-    @Environment(FavoritesStore.self) private var favorites
-    let item: FeedItem
-    var group: GroupInfo? = nil
-    /// 精選頁：顯示精選徽章與推薦理由；全部頁：顯示分類與標籤。
-    var showReason = false
-    var showTags = false
-    var forceUnread = false
-
-    var body: some View {
-        let read = readStore.ids.contains(item.id) && !forceUnread
-        let saved = favorites.contains(item.id)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text(item.source.name).font(AppFont.ui(12.5)).foregroundStyle(palette.text4).lineLimit(1)
-                if item.selected && showReason {
-                    if let same = item.sameEvent, !same.id.isEmpty { Badge(text: "同事件") } else { Badge(text: "精選", tone: .selected, dot: true) }
-                }
-                Spacer(minLength: 6)
-                ScoreLabel(score: item.score, compact: true)
-                Button {
-                    favorites.toggle(item: item)
-                } label: {
-                    Image(systemName: saved ? "bookmark.fill" : "bookmark")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(saved ? palette.accent : palette.text4)
-                        .symbolEffect(.bounce, value: saved)
-                        .frame(width: 30, height: 30)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, -8).padding(.vertical, -6)
-                .sensoryFeedback(.impact(weight: .light), trigger: saved)
-                .accessibilityLabel(saved ? "取消收藏" : "收藏")
-            }
-            .frame(minHeight: 20)
-
-            Text(item.title)
-                .font(AppFont.ui(17, .semibold))
-                .lineSpacing(4)
-                .foregroundStyle(read ? palette.text4 : palette.text)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 8)
-
-            if let summary = item.summary, !summary.isEmpty {
-                Text(summary)
-                    .font(AppFont.ui(14.5))
-                    .lineSpacing(5)
-                    .foregroundStyle(palette.text3)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 6)
-            }
-
-            if showTags, (item.category != nil || !item.tags.isEmpty) {
-                HStack(spacing: 10) {
-                    if let c = Category.label(for: item.category) { Text(c) }
-                    ForEach(item.tags.prefix(3), id: \.self) { Text("#\($0)") }
-                }
-                .font(AppFont.ui(12)).foregroundStyle(palette.text4)
-                .lineLimit(1)
-                .padding(.top, 8)
-            }
-
-            if let same = item.sameEvent {
-                Text("同一件事，精選收錄的是《\(same.title)》")
-                    .font(AppFont.ui(12.5)).foregroundStyle(palette.text4).lineLimit(1).padding(.top, 8)
-            }
-
-            if let group, group.additionalSourceCount > 0 || group.reportCount > 1 {
-                Text("另外 \(max(group.additionalSourceCount, group.reportCount - 1)) 家也報道了")
-                    .font(AppFont.ui(12.5, .medium)).foregroundStyle(palette.accent).padding(.top, 8)
-            }
-
-            if showReason, let reason = item.reason, !reason.isEmpty {
-                Divider().overlay(palette.lineSoft).padding(.top, 10)
-                Text("推薦理由：\(reason)")
-                    .font(AppFont.ui(13))
-                    .lineSpacing(4)
-                    .foregroundStyle(palette.note)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-            }
-        }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
-        .background { RaisedCard(fill: palette.surface, shadow: .black.opacity(0.025), blur: 1, y: 1) }
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
-    }
-}
-
-// MARK: 狀態與其他
+// MARK: 狀態
 
 struct ErrorStateView: View {
     @Environment(\.palette) private var palette
@@ -388,10 +399,24 @@ struct ErrorStateView: View {
     let retry: () async -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark").font(.largeTitle).foregroundStyle(palette.text4)
-            Text(error.localizedDescription).multilineTextAlignment(.center).foregroundStyle(palette.text3)
-            Button("重試") { Task { await retry() } }.buttonStyle(.borderedProminent)
+        VStack(spacing: 14) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(palette.hot)
+                .frame(width: 64, height: 64)
+                .background(palette.hotSoft, in: Circle())
+            Text(error.localizedDescription)
+                .font(AppFont.ui(15)).multilineTextAlignment(.center).foregroundStyle(palette.text3)
+            Button {
+                Task { await retry() }
+            } label: {
+                Text("重試")
+                    .font(AppFont.ui(15, .semibold))
+                    .foregroundStyle(palette.accentContrast)
+                    .padding(.horizontal, 28).frame(height: 44)
+                    .background(palette.accent, in: Capsule())
+            }
+            .buttonStyle(.pressable)
         }
         .padding(32)
         .frame(maxWidth: .infinity)
@@ -406,9 +431,16 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: icon).font(.largeTitle).foregroundStyle(palette.text4)
-            Text(title).font(.headline).foregroundStyle(palette.text)
-            if let detail { Text(detail).font(.subheadline).foregroundStyle(palette.text3).multilineTextAlignment(.center) }
+            Image(systemName: icon)
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(palette.accent)
+                .frame(width: 64, height: 64)
+                .background(palette.accentSoft, in: Circle())
+                .padding(.bottom, 4)
+            Text(title).font(AppFont.ui(17, .semibold)).foregroundStyle(palette.text).multilineTextAlignment(.center)
+            if let detail {
+                Text(detail).font(AppFont.ui(14)).lineSpacing(3).foregroundStyle(palette.text3).multilineTextAlignment(.center)
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity)
@@ -421,18 +453,113 @@ enum LoadState<T> {
     var isLoading: Bool { if case .loading = self { true } else { false } }
 }
 
+/// 載入中的假卡片：跟真的卡片同樣的版面，資料到了不會跳動；一道亮帶由左掃到右。開了「減少動態效果」就不掃。
+struct FeedSkeleton: View {
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var count = 4
+    /// 精選與全部的列表左邊有時間軸；其他頁沒有。
+    var timeline = true
+    @State private var phase: CGFloat = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(0..<count, id: \.self) { i in
+                HStack(alignment: .top, spacing: 8) {
+                    if timeline {
+                        bar(width: 34, height: 10).padding(.top, 20).frame(width: 64, alignment: .leading)
+                    }
+                    card(short: i % 2 == 1)
+                }
+            }
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.3).repeatForever(autoreverses: false)) { phase = 1 }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("載入中")
+    }
+
+    private func card(short: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                bar(width: 52, height: 18)
+                bar(width: 70, height: 10)
+                Spacer()
+                Circle().fill(palette.sunk).frame(width: 30, height: 30)
+            }
+            bar(width: nil, height: 16)
+            bar(width: short ? 150 : 190, height: 16)
+            bar(width: nil, height: 11).padding(.top, 2)
+            bar(width: 170, height: 11)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay { sweep }
+        .cardSurface()
+    }
+
+    /// 亮帶用卡片自己的底色：掃過灰塊時才看得出來，卡片留白處不受影響。
+    private var sweep: some View {
+        GeometryReader { geo in
+            LinearGradient(colors: [palette.surface.opacity(0), palette.surface.opacity(0.75), palette.surface.opacity(0)],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: geo.size.width * 0.45)
+                .offset(x: (phase * 1.6 - 0.5) * geo.size.width)
+        }
+        .clipped()
+        .allowsHitTesting(false)
+    }
+
+    private func bar(width: CGFloat?, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+            .fill(palette.sunk)
+            .frame(maxWidth: width ?? .infinity)
+            .frame(height: height)
+    }
+}
+
+// MARK: 頁面底色
+
+private struct InsideRootChromeKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// 分頁根頁面已經由 RootChrome 畫了整頁背景，裡面的內容不用再畫一次。
+    var insideRootChrome: Bool {
+        get { self[InsideRootChromeKey.self] }
+        set { self[InsideRootChromeKey.self] = newValue }
+    }
+}
+
 struct ThemedBackground: ViewModifier {
     @Environment(\.palette) private var palette
+    @Environment(\.insideRootChrome) private var insideRootChrome
+
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .background(palette.background.ignoresSafeArea())
+            .background { if !insideRootChrome { ThemeBackdrop() } }
             .toolbarBackground(palette.background, for: .navigationBar)
+    }
+}
+
+/// 彈出的頁面（目錄、字級、圖卡…）跟著目前主題的深淺色，不跟系統；不然淺色主題在深色系統下，標題列會是白字。
+private struct SheetChrome: ViewModifier {
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .preferredColorScheme(palette.isDark ? .dark : .light)
+            .tint(palette.accent)
     }
 }
 
 extension View {
     func themedBackground() -> some View { modifier(ThemedBackground()) }
+    func sheetChrome() -> some View { modifier(SheetChrome()) }
 
     func openExternal(_ url: URL) {
         guard ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return }
@@ -442,89 +569,111 @@ extension View {
 
 struct ShareButton: View {
     let url: URL
-    var body: some View { ShareLink(item: url) { Image(systemName: "square.and.arrow.up") } }
+    var body: some View {
+        ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+            .accessibilityLabel("分享連結")
+    }
 }
 
-/// 自動換行佈局（標籤雲、快訊）。
+/// 自動換行佈局（標籤雲、快訊、文章的來源行）。單獨一項就比整行寬的，限制在一行的寬度內，由它自己截斷。
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
-        for sub in subviews {
-            let size = sub.sizeThatFits(.unspecified)
-            if x + size.width > width, x > 0 { x = 0; y += rowHeight + spacing; rowHeight = 0 }
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-        }
-        return CGSize(width: width == .infinity ? x : width, height: y + rowHeight)
+        let slots = arrange(subviews, width: width)
+        let right = slots.reduce(0) { max($0, $1.x + $1.size.width) }
+        let bottom = slots.reduce(0) { max($0, $1.y + $1.size.height) }
+        return CGSize(width: width == .infinity ? right : width, height: bottom)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
-        for sub in subviews {
-            let size = sub.sizeThatFits(.unspecified)
-            if x + size.width > bounds.maxX, x > bounds.minX { x = bounds.minX; y += rowHeight + spacing; rowHeight = 0 }
-            sub.place(at: CGPoint(x: x, y: y), proposal: .unspecified)
+        for (subview, slot) in zip(subviews, arrange(subviews, width: bounds.width)) {
+            subview.place(at: CGPoint(x: bounds.minX + slot.x, y: bounds.minY + slot.y), proposal: slot.proposal)
+        }
+    }
+
+    private struct Slot { var x: CGFloat; var y: CGFloat; var size: CGSize; var proposal: ProposedViewSize }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Slot] {
+        var out: [Slot] = []
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for subview in subviews {
+            var proposal = ProposedViewSize.unspecified
+            var size = subview.sizeThatFits(proposal)
+            if size.width > width {
+                proposal = ProposedViewSize(width: width, height: nil)
+                size = subview.sizeThatFits(proposal)
+            }
+            if x > 0, x + size.width > width { x = 0; y += rowHeight + spacing; rowHeight = 0 }
+            out.append(Slot(x: x, y: y, size: size, proposal: proposal))
             x += size.width + spacing
             rowHeight = max(rowHeight, size.height)
         }
+        return out
     }
 }
-
 
 // MARK: 分頁頂欄
 
 /// 分頁根頁面的單行頂欄（網頁手機版 PhoneBar）。系統導覽列在這些頁面隱藏：
 /// iOS 26 起根頁面的導覽列即使設成 inline，仍會在分類列上方保留大標題區，造成不必要的留白。
+/// 標題右邊可以帶一行小字（日期之類），最右邊可以放一兩個小工具。
 struct RootHeader<Trailing: View>: View {
     @Environment(\.palette) private var palette
     let title: String
+    var subtitle: String? = nil
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(title).font(AppFont.ui(20, .bold)).foregroundStyle(palette.text)
+        HStack(alignment: .center, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(AppFont.ui(22, .heavy)).foregroundStyle(palette.text)
+                if let subtitle {
+                    Text(subtitle).font(AppFont.ui(12.5)).foregroundStyle(palette.text4).lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             trailing()
         }
         .padding(.horizontal, 16)
-        .frame(height: 44)
+        .frame(height: 46)
         .frame(maxWidth: .infinity)
-        .background(palette.background)
     }
-}
-
-extension RootHeader where Trailing == EmptyView {
-    init(title: String) { self.init(title: title) { EmptyView() } }
 }
 
 /// 分頁根頁面：隱藏系統導覽列、頂部放單行頂欄。推進去的子頁面仍有系統返回列。
 /// 頂欄與捲動區上下排列，不用 safeAreaInset：下拉重整的系統控制項搭配 safeAreaInset 時，
 /// 收回後偶爾留下一大段空白卡住（11/5 實機回報）。
 struct RootChrome<Trailing: View>: ViewModifier {
-    @Environment(\.palette) private var palette
     let title: String
+    var subtitle: String? = nil
     @ViewBuilder var trailing: () -> Trailing
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
-            RootHeader(title: title, trailing: trailing)
-            content.frame(maxHeight: .infinity)
+            RootHeader(title: title, subtitle: subtitle, trailing: trailing)
+            content
+                .frame(maxHeight: .infinity)
+                .environment(\.insideRootChrome, true)
         }
-        .background(palette.background.ignoresSafeArea())
+        .background(ThemeBackdrop())
         .navigationTitle(title)
         .toolbar(.hidden, for: .navigationBar)
     }
 }
 
 extension View {
-    func rootChrome(_ title: String) -> some View { modifier(RootChrome(title: title) { EmptyView() }) }
+    func rootChrome(_ title: String, subtitle: String? = nil) -> some View {
+        modifier(RootChrome(title: title, subtitle: subtitle) { EmptyView() })
+    }
 
     /// 頂欄右側帶按鈕的版本。
-    func rootChrome<Trailing: View>(_ title: String, @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
-        modifier(RootChrome(title: title, trailing: trailing))
+    func rootChrome<Trailing: View>(_ title: String, subtitle: String? = nil,
+                                    @ViewBuilder trailing: @escaping () -> Trailing) -> some View {
+        modifier(RootChrome(title: title, subtitle: subtitle, trailing: trailing))
     }
 
     /// 各分頁共用的下拉重整，直接掛在 ScrollView 上。

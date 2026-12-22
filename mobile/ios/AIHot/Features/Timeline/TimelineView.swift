@@ -88,7 +88,9 @@ final class TimelineViewModel {
 
 struct TimelineView: View {
     @Environment(\.palette) private var palette
+    @Environment(\.themeStyle) private var style
     @Environment(ReadStore.self) private var readStore
+    @Environment(ReadingQueue.self) private var queue
     @Environment(SpeechPlayer.self) private var speech
     @Environment(TabSignals.self) private var signals
     @State private var model = TimelineViewModel()
@@ -100,18 +102,18 @@ struct TimelineView: View {
     private var unreadOnly: Bool { readStore.unreadOnly }
     private var speakingHere: Bool { speech.isActive && speech.source == Self.speechSource }
 
-    /// 只看未讀：卡片本身未讀，或同事件分組裡仍有未讀成員。
-    private func unreadVisible(_ card: TimelineCard) -> Bool {
-        !readStore.ids.contains(card.item.id) || (card.group?.memberIds?.contains { !readStore.ids.contains($0) } ?? false)
+    private var visibleCards: [TimelineCard] {
+        unreadOnly ? model.cards.filter(readStore.isUnread) : model.cards
     }
 
-    private var days: [DayGroup<TimelineCard>] {
-        byDay(unreadOnly ? model.cards.filter(unreadVisible) : model.cards) { $0.anchorAt }
+    private var subtitle: String {
+        let today = DateText.todayKey
+        return "\(DateText.monthDay(today)) \(DateText.weekdayShort(today))"
     }
 
     var body: some View {
-        let days = days
-        let visible = days.flatMap(\.entries)
+        let visible = visibleCards
+        let days = byDay(visible) { $0.anchorAt }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -127,7 +129,7 @@ struct TimelineView: View {
                     if case let .failed(error) = model.state {
                         ErrorStateView(error: error) { await model.reload() }
                     } else if model.cards.isEmpty, model.state.value == nil {
-                        SkeletonFeed().padding(.top, 8)
+                        FeedSkeleton().padding(.horizontal, 16).padding(.top, 8)
                     } else if days.isEmpty {
                         HStack { Spacer(); unreadToggle }.padding(.horizontal, 16).padding(.bottom, 12)
                         if unreadOnly {
@@ -143,12 +145,9 @@ struct TimelineView: View {
                             Section {
                                 if !collapsed {
                                     ForEach(Array(group.entries.enumerated()), id: \.element.key) { i, card in
-                                        TimelineSlot(at: card.anchorAt, isFirst: i == 0, isLast: i == group.entries.count - 1) {
-                                            NavigationLink(value: Route.item(id: card.item.id)) {
-                                                FeedCard(item: card.item, group: card.group, showReason: true, forceUnread: unreadOnly && unreadVisible(card))
-                                            }
-                                            .buttonStyle(CardPressStyle())
-                                            .feedContextMenu(card.item)
+                                        TimelineSlot(at: card.anchorAt, isFirst: i == 0, isLast: i == group.entries.count - 1,
+                                                     tint: Category.tint(for: card.item.category, palette, monochrome: style.monochrome)) {
+                                            FeedCardLink(item: card.item, group: card.group, showReason: true, forceUnread: unreadOnly)
                                         }
                                         .padding(.horizontal, 16)
                                         .onAppear {
@@ -158,7 +157,9 @@ struct TimelineView: View {
                                     Color.clear.frame(height: 8)
                                 }
                             } header: {
-                                DayHeader(day: group.day, count: count, collapsed: collapsed, onToggle: { withAnimation(.easeInOut(duration: 0.2)) { model.toggle(day: group.day) } }) {
+                                DayHeader(day: group.day, count: count, collapsed: collapsed,
+                                          onToggle: { withAnimation(.easeInOut(duration: 0.2)) { model.toggle(day: group.day) } },
+                                          onMarkRead: { markRead(group.entries) }) {
                                     if dayIndex == 0 { unreadToggle }
                                 }
                                 .padding(.bottom, collapsed ? 0 : 12)
@@ -177,15 +178,21 @@ struct TimelineView: View {
             }
         }
         .themedBackground()
-        .rootChrome("精選") {
+        .rootChrome("精選", subtitle: subtitle) {
             HStack(spacing: 8) {
                 HeaderIconButton(systemName: speakingHere && speech.isPlaying ? "pause.fill" : "headphones",
-                                 label: speakingHere && speech.isPlaying ? "暫停播報" : "播報精選",
+                                 label: speakingHere && speech.isPlaying ? "暫停\(AppCopy.listen)" : "\(AppCopy.listen)精選",
                                  active: speakingHere) { toggleSpeech(visible) }
                 HeaderIconButton(systemName: "rectangle.stack", label: "精選速覽") { openDeck(visible) }
             }
             .disabled(visible.isEmpty)
             .opacity(visible.isEmpty ? 0.4 : 1)
+        }
+        .onAppear { queue.set(visible.map(\.item)) }
+        .onChange(of: visible.map(\.item.id)) { _, _ in queue.set(visibleCards.map(\.item)) }
+        .onChange(of: model.cards, initial: true) { _, cards in
+            // 打開分組的代表稿時，同一件事的其他報導一起算已讀；不然有分組的卡片點過還一直留在「只看未讀」。
+            cards.forEach(readStore.rememberGroup(of:))
         }
         .onChange(of: signals.linkOpens) { _, _ in showDeck = false }
         .fullScreenCover(isPresented: $showDeck) {
@@ -207,12 +214,19 @@ struct TimelineView: View {
         ToggleChip(title: "只看未讀", on: Binding(get: { readStore.unreadOnly }, set: { readStore.unreadOnly = $0 }))
     }
 
-    /// 播報目前列表上的精選：從還沒讀的第一則開始，都讀過就從頭。已經在播這一份時切換暫停與續播。
+    /// 日期列的「這一天全部標為已讀」。不算進閱讀足跡，只有真的點開文章才算。
+    private func markRead(_ cards: [TimelineCard]) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            cards.forEach { readStore.markRead($0.item.id, counted: false) }
+        }
+    }
+
+    /// 唸目前列表上的精選：從還沒讀的第一則開始，都讀過就從頭。已經在播這一份時切換暫停與續播。
     private func toggleSpeech(_ cards: [TimelineCard]) {
         if speakingHere { speech.toggle(); return }
         let items = SpeechQueue.featured(cards.map(\.item))
         let start = items.firstIndex { !readStore.ids.contains($0.id) } ?? 0
-        speech.play(items, title: "精選播報", source: Self.speechSource, startAt: start)
+        speech.play(items, title: "精選\(AppCopy.listen)", source: Self.speechSource, startAt: start)
     }
 
     private func openDeck(_ cards: [TimelineCard]) {
@@ -265,17 +279,9 @@ struct FeedEnd: View {
 /// 首頁頂端的熱點榜：紅點、彩色名次、標題、臉譜與熱度（網頁版 HotTopics）。
 struct HotTopicsPanel: View {
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entries: [HotStripEntry]
     @State private var pulse = false
-
-    private func rankColor(_ i: Int) -> Color {
-        switch i {
-        case 0: Color(hex: 0xB3402A)
-        case 1: Color(hex: 0xA3642F)
-        case 2: Color(hex: 0x96702E)
-        default: Color(hex: 0x6B7684)
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -300,26 +306,26 @@ struct HotTopicsPanel: View {
                     else if let id = e.itemId { NavigationLink(value: Route.item(id: id)) { row(i, e) } }
                     else { row(i, e) }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
             }
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 8)
         .background {
-            ZStack {
-                palette.surface
-                RadialGradient(colors: [palette.hotSoft, .clear], center: .topTrailing, startRadius: 0, endRadius: 320)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            RadialGradient(colors: [palette.hotSoft, palette.hot.opacity(0)], center: .topTrailing, startRadius: 0, endRadius: 320)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
-        .onAppear { withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true } }
+        .cardSurface()
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeOut(duration: 1.6).repeatForever(autoreverses: false)) { pulse = true }
+        }
     }
 
     private func row(_ i: Int, _ e: HotStripEntry) -> some View {
         HStack(spacing: 12) {
             Text("\(e.rank)")
                 .font(.system(size: 15, weight: .black)).monospacedDigit()
-                .foregroundStyle(rankColor(i))
+                .foregroundStyle(HotRank.color(i, palette))
                 .frame(width: 20)
             Text(e.title).font(AppFont.ui(14.5, .semibold)).foregroundStyle(palette.text).lineLimit(1)
             Spacer(minLength: 8)
@@ -343,6 +349,18 @@ struct HotTopicsPanel: View {
         case "new": Text("新").font(AppFont.ui(10.5, .semibold)).foregroundStyle(palette.accent).padding(.horizontal, 5).background(palette.accentSoft, in: Capsule())
         case "flat": Image(systemName: "minus").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.text4)
         default: EmptyView()
+        }
+    }
+}
+
+/// 熱點名次的顏色：第一名用警示色，二、三名用琥珀色，其餘是次要文字色；跟著主題走。
+enum HotRank {
+    static func color(_ index: Int, _ palette: AppTheme.Palette) -> Color {
+        switch index {
+        case 0: palette.hot
+        case 1: palette.amber
+        case 2: palette.amber.opacity(0.78)
+        default: palette.text4
         }
     }
 }

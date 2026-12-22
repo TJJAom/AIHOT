@@ -7,3 +7,4 @@ DerivedData/
 *.p8
 AIHot/Support/Info.plist
 AIHot/Support/AIHot.entitlements
+AIHotWidgets/Info.plist

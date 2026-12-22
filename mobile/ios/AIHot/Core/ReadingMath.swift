@@ -27,6 +27,11 @@ enum ReadingMath {
         return daily.filter { $0.key >= cutoff }
     }
 
+    /// 讀完大約幾分鐘：中文一分鐘約 450 個字，至少 1 分鐘。
+    static func minutes(characters: Int) -> Int {
+        max(1, Int((Double(characters) / 450).rounded()))
+    }
+
     /// 最常讀的類別（多到少；同數依名稱排，結果穩定）。
     static func topCategories(_ counts: [String: Int], limit: Int = 3) -> [(key: String, count: Int)] {
         counts.filter { $0.value > 0 }

@@ -13,8 +13,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "11"
     DEVELOPMENT_TEAM: TB4CYA9PF6
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
@@ -27,6 +27,10 @@ targets:
       - path: AIHot
         excludes:
           - "**/.DS_Store"
+      # 小工具的畫面：「我的 → 小工具與 Siri」用同一份畫預覽。
+      - path: AIHotWidgets/WidgetStyle.swift
+      - path: AIHotWidgets/HeadlinesContent.swift
+      - path: AIHotWidgets/HotContent.swift
     entitlements:
       path: AIHot/Support/AIHot.entitlements
       properties:
@@ -87,6 +91,40 @@ targets:
         ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS: YES
         ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIcon-D01 AppIcon-D02 AppIcon-D03 AppIcon-D04 AppIcon-D05 AppIcon-D06 AppIcon-D07 AppIcon-D08 AppIcon-D09 AppIcon-D10 AppIcon-D11 AppIcon-D12 AppIcon-D13 AppIcon-D15 AppIcon-D16 AppIcon-D17 AppIcon-D18 AppIcon-D19 AppIcon-D20 AppIcon-D21 AppIcon-D22 AppIcon-D23 AppIcon-D24 AppIcon-D25 AppIcon-D26 AppIcon-D27 AppIcon-D28 AppIcon-D29 AppIcon-D30"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_MACCATALYST: false
+    dependencies:
+      - target: AIHotWidgets
+  # 桌面小工具（今日精選、熱點榜），主畫面與鎖定畫面。
+  AIHotWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AIHotWidgets
+        excludes:
+          - "**/.DS_Store"
+      # 和 App 共用、只有資料與文字的幾個檔案；小工具不帶 App 的其他程式。
+      - path: AIHot/Models/SiteModels.swift
+      - path: AIHot/Core/DateText.swift
+      - path: AIHot/Core/DeepLink.swift
+      - path: AIHot/Support/ColorHex.swift
+      - path: AIHot/Support/CategoryColors.swift
+      - path: AIHot/Support/AppCopy.swift
+    info:
+      path: AIHotWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: 日耕
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: zh-Hant
+        CFBundleLocalizations: [zh-Hant]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        AIHotAPIBaseURL: https://aihot.dayacre.com
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dayacre.aihot.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
         SUPPORTS_MACCATALYST: false
   AIHotTests:
     type: bundle.unit-test

@@ -14,6 +14,21 @@ enum HTMLBlock: Hashable, Identifiable {
     case rule
 
     var id: Int { hashValue }
+
+    /// 這一塊大約幾個字：預估閱讀時間用。程式碼看得快，只算一半；圖片與分隔線不算。
+    var characterCount: Int {
+        switch self {
+        case let .heading(_, inline, _): Self.length(inline)
+        case let .paragraph(inline): Self.length(inline)
+        case let .quote(inline): Self.length(inline)
+        case let .list(_, items): items.reduce(0) { $0 + Self.length($1) }
+        case let .code(text): text.count / 2
+        case let .table(rows): rows.reduce(0) { $0 + $1.reduce(0) { $0 + $1.count } }
+        case .image, .rule: 0
+        }
+    }
+
+    private static func length(_ runs: [InlineRun]) -> Int { runs.reduce(0) { $0 + $1.text.count } }
 }
 
 struct InlineRun: Hashable {

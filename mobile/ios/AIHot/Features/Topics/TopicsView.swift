@@ -16,7 +16,7 @@ struct TopicsView: View {
                         .id("topics-top")
                     switch state {
                     case .idle, .loading:
-                        SkeletonFeed(count: 5)
+                        FeedSkeleton(count: 5, timeline: false).padding(.horizontal, 16)
                     case let .failed(error):
                         ErrorStateView(error: error) { await load() }
                     case let .loaded(res):
@@ -58,10 +58,10 @@ struct TopicsView: View {
                                 NavigationLink(value: Route.topic(slug: topic.slug)) {
                                     TopicRow(topic: topic, divider: topic.id != topics.last?.id)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressable)
                             }
                         }
-                        .cardSurface(palette, radius: 14)
+                        .cardSurface()
                     }
                     .padding(.horizontal, 16).padding(.bottom, 26)
                 }
@@ -132,6 +132,7 @@ struct TopicRow: View {
 
 struct TopicDetailView: View {
     @Environment(\.palette) private var palette
+    @Environment(ReadingQueue.self) private var queue
     let slug: String
     @State private var state: LoadState<TopicPage> = .idle
     @State private var items: [FeedItem] = []
@@ -142,7 +143,10 @@ struct TopicDetailView: View {
     var body: some View {
         Group {
             switch state {
-            case .idle, .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .idle, .loading:
+                FeedSkeleton(count: 4, timeline: false)
+                    .padding(.horizontal, 16).padding(.top, 12)
+                    .frame(maxHeight: .infinity, alignment: .top)
             case let .failed(error): ErrorStateView(error: error) { await load() }
             case let .loaded(pageData):
                 ScrollView {
@@ -163,9 +167,7 @@ struct TopicDetailView: View {
                             EmptyStateView(icon: "tray", title: "這個主題還沒有文章")
                         }
                         ForEach(items) { item in
-                            NavigationLink(value: Route.item(id: item.id)) { FeedCard(item: item, showTags: true) }
-                                .buttonStyle(CardPressStyle())
-                                .feedContextMenu(item)
+                            FeedCardLink(item: item, showTags: true, showDate: true)
                                 .onAppear { if item.id == items.last?.id { Task { await loadMore() } } }
                         }
                         if loadingMore { ProgressView().frame(maxWidth: .infinity).padding() }
@@ -177,6 +179,8 @@ struct TopicDetailView: View {
         }
         .themedBackground()
         .navigationBarTitleDisplayMode(.large)
+        .onAppear { queue.set(items) }
+        .onChange(of: items.map(\.id)) { _, _ in queue.set(items) }
         .task(id: slug) { await load() }
     }
 

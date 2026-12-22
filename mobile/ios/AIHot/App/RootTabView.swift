@@ -14,6 +14,7 @@ enum Route: Hashable {
     case notifications
     case hot
     case favorites
+    case widgets
 }
 
 struct AppDestinations: ViewModifier {
@@ -40,6 +41,7 @@ struct AppDestinations: ViewModifier {
         case .notifications: NotificationSettingsView()
         case .hot: HotRankingView()
         case .favorites: FavoritesView()
+        case .widgets: WidgetGuideView()
         }
     }
 }
@@ -116,6 +118,8 @@ struct RootTabView: View {
         }
         .environment(signals)
         .toolbarBackground(palette.surface, for: .tabBar)
+        .minimizingTabBar()
+        .sensoryFeedback(.selection, trigger: tab)
         .onChange(of: router.pending) { _, link in
             guard let link else { return }
             open(link)
@@ -128,9 +132,7 @@ struct RootTabView: View {
                 router.pending = nil
             }
         }
-        .sheet(isPresented: $showWhatsNew) {
-            WhatsNewSheet().presentationDragIndicator(.visible)
-        }
+        .sheet(isPresented: $showWhatsNew) { WhatsNewSheet() }
         #if DEBUG
         .sheet(item: $debugSheet) { screen in DebugScreen.sheet(screen) }
         #endif
@@ -160,11 +162,11 @@ struct RootTabView: View {
         if !askedForPush {
             // 第一次開啟就詢問通知；之後交給設定頁。新安裝不必看「這一版的新功能」。
             UserDefaults.standard.set(true, forKey: "push.asked")
-            UserDefaults.standard.set(WhatsNewSheet.currentVersion, forKey: WhatsNewSheet.seenKey)
+            WhatsNew.markSeen()
             askedForPush = true
             try? await Task.sleep(for: .seconds(1.5))
             await push.requestAuthorization()
-        } else if !launchedByLink, UserDefaults.standard.string(forKey: WhatsNewSheet.seenKey) != WhatsNewSheet.currentVersion {
+        } else if !launchedByLink, WhatsNew.isUnseen {
             // 更新後第一次開啟：介紹一次新功能。從通知或捷徑進來時不打擾，留到下次。
             try? await Task.sleep(for: .seconds(0.8))
             showWhatsNew = true
@@ -225,13 +227,25 @@ struct RootTabView: View {
         case .themes: tab = .me; mePath.append(Route.themes)
         case .favorites: tab = .me; mePath.append(Route.favorites)
         case .notifications: tab = .me; mePath.append(Route.notifications)
+        case .widgets: tab = .me; mePath.append(Route.widgets)
         case .hot: tab = .featured; featuredPath.append(Route.hot)
         case .item: tab = .featured; featuredPath.append(Route.item(id: id))
         case .story: tab = .featured; featuredPath.append(Route.story(publicId: id))
         case .topic: tab = .topics; topicsPath.append(Route.topic(slug: id))
         case .whatsNew: showWhatsNew = true
-        case .nowPlaying, .shareItem, .shareReport: debugSheet = screen
+        case .nowPlaying, .shareItem, .shareReport, .reading: debugSheet = screen
         }
     }
     #endif
+}
+
+private extension View {
+    /// iOS 26 起往下捲時分頁列縮成一小顆，多一點閱讀空間；舊系統照原樣。
+    @ViewBuilder func minimizingTabBar() -> some View {
+        if #available(iOS 26.0, *) {
+            tabBarMinimizeBehavior(.onScrollDown)
+        } else {
+            self
+        }
+    }
 }

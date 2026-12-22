@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// 推播、URL scheme 與主畫面捷徑的深連結目標。
+/// 推播、URL scheme、桌面小工具與主畫面捷徑的深連結目標。
 enum DeepLink: Equatable {
     case item(id: String)
     case story(publicId: String)
@@ -38,6 +38,19 @@ enum DeepLink: Equatable {
         case ("search"?, _): self = .search
         case ("favorites"?, _): self = .favorites
         default: return nil
+        }
+    }
+
+    /// App 自己的網址（桌面小工具用）。
+    var url: URL? {
+        switch self {
+        case let .item(id): URL(string: "aihot://items/\(id)")
+        case let .story(publicId): URL(string: "aihot://story/\(publicId)")
+        case let .daily(key): URL(string: "aihot://daily/\(key)")
+        case .latestDaily: URL(string: "aihot://daily")
+        case .hot: URL(string: "aihot://hot")
+        case .search: URL(string: "aihot://search")
+        case .favorites: URL(string: "aihot://favorites")
         }
     }
 

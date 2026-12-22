@@ -11,6 +11,7 @@ struct ItemDetailView: View {
     @Environment(FavoritesStore.self) private var favorites
     @Environment(ReadStore.self) private var readStore
     @Environment(ThemeStore.self) private var themeStore
+    @Environment(ReadingQueue.self) private var queue
     @Environment(SpeechPlayer.self) private var speech
     let itemID: String
 
@@ -18,6 +19,7 @@ struct ItemDetailView: View {
     @State private var blocks: [HTMLBlock] = []
     @State private var readingMinutes = 0
     @State private var showOutline = false
+    @State private var showReading = false
     @State private var shareCard: ShareCardContent?
     @State private var progress = ReadProgress()
 
@@ -27,7 +29,7 @@ struct ItemDetailView: View {
         Group {
             switch state {
             case .idle, .loading:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ArticleSkeleton()
             case let .failed(error):
                 ErrorStateView(error: error) { await load() }
             case let .loaded(item):
@@ -48,29 +50,25 @@ struct ItemDetailView: View {
                     .sensoryFeedback(.impact(weight: .light), trigger: saved)
                     .accessibilityLabel(saved ? "取消收藏" : "收藏")
                     SpeakToolbarButton(source: speechSource) {
-                        speech.play(SpeechQueue.article(item, blocks: blocks), title: "文章播報", source: speechSource)
+                        speech.play(SpeechQueue.article(item, blocks: blocks), title: "文章\(AppCopy.listen)", source: speechSource)
                     }
                     moreMenu(item)
                 }
             }
         }
+        .sheet(isPresented: $showReading) { ReadingSettingsSheet() }
         .sheet(item: $shareCard) { card in ShareCardSheet(content: card) }
         .task(id: itemID) { await load() }
     }
 
-    /// 右上角「更多」：目錄、字級、分享連結與圖卡、開啟原文。
+    /// 右上角「更多」：目錄、字級與外觀、分享連結與圖卡、開啟原文。
     private func moreMenu(_ item: SiteItemDetail) -> some View {
         Menu {
             if !item.outline.isEmpty {
                 Button { showOutline = true } label: { Label("目錄", systemImage: "list.bullet.indent") }
             }
-            ControlGroup {
-                Button { adjustFont(-0.05) } label: { Label("字小一點", systemImage: "textformat.size.smaller") }
-                    .disabled(themeStore.fontScale <= 0.85)
-                Button { adjustFont(0.05) } label: { Label("字大一點", systemImage: "textformat.size.larger") }
-                    .disabled(themeStore.fontScale >= 1.5)
-            }
-            .menuActionDismissBehavior(.disabled)
+            Button { showReading = true } label: { Label("字級與外觀", systemImage: "textformat.size") }
+            Divider()
             ShareLink(item: AppConfig.webURL(forItem: item.id)) { Label("分享連結", systemImage: "square.and.arrow.up") }
             Button { shareCard = .item(item) } label: { Label("分享圖卡", systemImage: "photo.on.rectangle") }
             if let url = URL(string: item.links.original) {
@@ -80,12 +78,6 @@ struct ItemDetailView: View {
             Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("更多")
-    }
-
-    /// 內文字級一次調 5%，範圍與「我的 → 內文字級」相同。
-    private func adjustFont(_ delta: Double) {
-        let next = ((themeStore.fontScale + delta) * 20).rounded() / 20
-        themeStore.fontScale = min(1.5, max(0.85, next))
     }
 
     private func load() async {
@@ -99,7 +91,7 @@ struct ItemDetailView: View {
                 parsed = await Task.detached(priority: .userInitiated) { HTMLBlockParser.parse(html, baseURL: base) }.value
             }
             blocks = parsed
-            readingMinutes = Self.minutes(item: item, blocks: parsed)
+            readingMinutes = ReadingMath.minutes(characters: (item.summary?.count ?? 0) + parsed.reduce(0) { $0 + $1.characterCount })
             state = .loaded(item)
             readStore.markRead(item.id, category: item.category)
         } catch {
@@ -107,13 +99,9 @@ struct ItemDetailView: View {
         }
     }
 
-    /// 預估閱讀時間：中文每分鐘約 450 字，至少 1 分鐘。
-    private static func minutes(item: SiteItemDetail, blocks: [HTMLBlock]) -> Int {
-        var characters = item.summary?.count ?? 0
-        for section in SpeechQueue.sections(blocks) {
-            for text in section.texts { characters += text.count }
-        }
-        return max(1, Int((Double(characters) / 450).rounded(.up)))
+    /// 接著讀：使用者剛才那份列表裡的下一篇，先找還沒讀過的。
+    private func nextEntry(after id: String) -> ReadingQueue.Entry? {
+        queue.next(after: id) { !readStore.ids.contains($0.id) } ?? queue.next(after: id)
     }
 
     @ViewBuilder
@@ -126,7 +114,7 @@ struct ItemDetailView: View {
                     if item.hasReadableBody {
                         // 「文章內容 · AI 重點整理」分隔與說明（網頁版 item.tsx）
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("文章內容 · \(item.body?.zhKind == "reading" ? "AI 重點整理" : item.body?.zhKind == "translation" ? "繁體翻譯" : "原文") · 約 \(readingMinutes) 分鐘讀完")
+                            Text("文章內容 · \(item.body?.zhKind == "reading" ? "AI 重點整理" : item.body?.zhKind == "translation" ? "繁體翻譯" : "原文")")
                                 .font(AppFont.ui(12.5, .medium)).foregroundStyle(palette.text4)
                             if item.body?.zhKind == "reading" {
                                 Text("依來源材料整理重點、背景與細節，並非原文全文或逐字翻譯；完整報導請閱讀原文。")
@@ -166,16 +154,16 @@ struct ItemDetailView: View {
         }
     }
 
-    /// 來源行、標題、原題、AI 導讀。
+    /// 分類與評分、標題、原題、來源行、AI 導讀、推薦理由。
     private func header(_ item: SiteItemDetail) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6) {
-                Text(item.source.name).font(AppFont.ui(12.5, .semibold)).foregroundStyle(palette.text)
-                if let author = item.author, !author.isEmpty { Text("· \(author)") }
-                Text("·")
-                Text(DateText.full(item.publishedAt ?? item.timelineAt)).font(AppFont.mono(12, .regular))
+            HStack(spacing: 8) {
+                CategoryChip(key: item.category).fixedSize()
+                if item.selected { Badge(text: "精選", tone: .selected, dot: true).fixedSize() }
+                Spacer(minLength: 6)
+                ScoreRing(score: item.score, size: 34)
             }
-            .font(AppFont.ui(12.5)).foregroundStyle(palette.text4).lineLimit(1)
+            .frame(minHeight: 34)
 
             Text(item.title)
                 .font(.system(size: 26, weight: .bold)).lineSpacing(6).tracking(-0.3)
@@ -190,22 +178,41 @@ struct ItemDetailView: View {
                     .padding(.top, 8)
             }
 
+            FlowLayout(spacing: 6) {
+                Text(item.source.name).font(AppFont.ui(12.5, .semibold)).foregroundStyle(palette.text)
+                if let author = item.author, !author.isEmpty { Text("· \(author)").lineLimit(1) }
+                Text("· \(DateText.full(item.publishedAt ?? item.timelineAt))").font(AppFont.mono(12, .regular))
+                Text("· 約 \(readingMinutes) 分鐘讀完")
+            }
+            .font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+            .padding(.top, 12)
+
             if let summary = item.summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("AI 導讀").font(AppFont.ui(12.5, .semibold)).foregroundStyle(palette.accent)
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
+                        Text("AI 導讀").font(AppFont.ui(12.5, .semibold))
+                    }
+                    .foregroundStyle(palette.accent)
                     Text(summary)
-                        .font(.system(size: 18 * CGFloat(themeStore.fontScale))).lineSpacing(10)
+                        .font(.system(size: 17.5 * CGFloat(themeStore.fontScale))).lineSpacing(9)
                         .foregroundStyle(palette.text)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.top, 28)
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardSurface(radius: 16, tint: palette.accentSoft)
+                .padding(.top, 22)
             }
 
             if let reason = item.reason, !reason.isEmpty {
-                Text("推薦理由：\(reason)")
-                    .font(AppFont.ui(13.5)).lineSpacing(5).foregroundStyle(palette.note)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 16)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "sparkle").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.accent)
+                    Text("推薦理由：\(reason)")
+                        .font(AppFont.ui(13.5)).lineSpacing(5).foregroundStyle(palette.note)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 16)
             }
         }
     }
@@ -223,19 +230,16 @@ struct ItemDetailView: View {
                         .background(palette.surface, in: Capsule())
                         .overlay(Capsule().strokeBorder(palette.lineStrong, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressable)
                 .padding(.top, 8)
             }
 
             VStack(alignment: .leading, spacing: 12) {
-                if let score = item.score {
-                    metaRow("AI 評分") { ScoreLabel(score: score) }
-                }
                 if !item.topics.isEmpty {
                     metaRow("主題") {
                         FlowLayout(spacing: 6) {
                             ForEach(item.topics) { t in
-                                NavigationLink(value: Route.topic(slug: t.slug)) { Badge(text: t.name) }.buttonStyle(.plain)
+                                NavigationLink(value: Route.topic(slug: t.slug)) { Badge(text: t.name) }.buttonStyle(.pressable)
                             }
                         }
                     }
@@ -251,21 +255,49 @@ struct ItemDetailView: View {
             if let group = item.group, group.reportCount > 1 {
                 NavigationLink(value: Route.group(factId: group.factId, title: item.story?.title ?? item.title)) {
                     linkRow("同一事件的 \(group.reportCount) 篇報導", icon: "doc.on.doc")
-                }.buttonStyle(.plain)
+                }.buttonStyle(.pressable)
             }
             if let story = item.story {
                 NavigationLink(value: Route.story(publicId: story.publicId)) {
                     linkRow("事件：\(story.title)", icon: "flame")
-                }.buttonStyle(.plain)
+                }.buttonStyle(.pressable)
             }
             ForEach(item.relatedStories.filter { $0.publicId != item.story?.publicId }.prefix(3)) { related in
                 NavigationLink(value: Route.story(publicId: related.publicId)) {
                     linkRow("相關事件：\(related.title)", icon: "link")
-                }.buttonStyle(.plain)
+                }.buttonStyle(.pressable)
+            }
+
+            if let next = nextEntry(after: item.id) {
+                NavigationLink(value: Route.item(id: next.id)) { nextRow(next) }
+                    .buttonStyle(.pressable)
+                    .padding(.top, 10)
+                    .accessibilityLabel("接著讀：\(next.title)")
             }
         }
         .padding(.top, 36)
         .overlay(alignment: .top) { Rectangle().fill(palette.line).frame(height: 1) }
+    }
+
+    /// 最底下的「接著讀」。
+    private func nextRow(_ next: ReadingQueue.Entry) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("接著讀").font(AppFont.ui(12, .semibold)).foregroundStyle(palette.accent)
+                Text(next.title)
+                    .font(AppFont.ui(15.5, .semibold)).lineSpacing(3)
+                    .foregroundStyle(palette.text)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2)
+                Text(next.source).font(AppFont.ui(12)).foregroundStyle(palette.text4).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "arrow.right.circle.fill")
+                .font(.system(size: 28)).foregroundStyle(palette.accent)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(radius: 16)
     }
 
     private func metaRow<V: View>(_ label: String, @ViewBuilder _ value: () -> V) -> some View {
@@ -280,13 +312,12 @@ struct ItemDetailView: View {
     private func linkRow(_ text: String, icon: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: icon).foregroundStyle(palette.accent)
-            Text(text).font(AppFont.ui(14.5, .medium)).foregroundStyle(palette.text).lineLimit(2)
+            Text(text).font(AppFont.ui(14.5, .medium)).foregroundStyle(palette.text).lineLimit(2).multilineTextAlignment(.leading)
             Spacer()
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.text4)
         }
         .padding(14)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+        .cardSurface(radius: 12)
         .contentShape(Rectangle())
     }
 
@@ -336,6 +367,119 @@ private extension View {
     }
 }
 
+/// 文章還在讀取時的樣子：標題、來源與幾行內文的灰塊。
+private struct ArticleSkeleton: View {
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            bar(width: 64, height: 20)
+            bar(width: nil, height: 26)
+            bar(width: 220, height: 26)
+            bar(width: 180, height: 12).padding(.bottom, 10)
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(palette.sunk).frame(height: 150)
+            ForEach(0..<5, id: \.self) { _ in bar(width: nil, height: 13) }
+            bar(width: 200, height: 13)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20).padding(.top, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .opacity(pulse ? 0.5 : 1)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.85).repeatForever(autoreverses: true), value: pulse)
+        .onAppear { pulse = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("載入中")
+    }
+
+    private func bar(width: CGFloat?, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: height / 2, style: .continuous)
+            .fill(palette.sunk)
+            .frame(maxWidth: width ?? .infinity)
+            .frame(height: height)
+    }
+}
+
+/// 字級與外觀：在文章裡直接調，不用回「我的」。
+struct ReadingSettingsSheet: View {
+    @Environment(\.palette) private var palette
+    @Environment(ThemeStore.self) private var themeStore
+    @Environment(\.dismiss) private var dismiss
+
+    private static let range: ClosedRange<Double> = 0.85...1.5
+
+    var body: some View {
+        @Bindable var store = themeStore
+        let scale = CGFloat(store.fontScale)
+        let theme = store.theme
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("預覽").font(AppFont.ui(12, .semibold)).foregroundStyle(palette.text4)
+                        Text(AppCopy.readingSample)
+                            .font(.system(size: 17 * scale)).lineSpacing(6 * scale)
+                            .foregroundStyle(palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .cardSurface()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("內文字級").font(AppFont.ui(14, .semibold)).foregroundStyle(palette.text)
+                            Spacer()
+                            Text("\(Int((store.fontScale * 100).rounded()))%")
+                                .font(AppFont.mono(13, .medium)).foregroundStyle(palette.text3)
+                        }
+                        HStack(spacing: 6) {
+                            stepButton("textformat.size.smaller", label: "縮小", by: -0.05)
+                            Slider(value: $store.fontScale, in: Self.range, step: 0.05)
+                                .accessibilityLabel("內文字級")
+                            stepButton("textformat.size.larger", label: "放大", by: 0.05)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("深淺色").font(AppFont.ui(14, .semibold)).foregroundStyle(palette.text)
+                        PillTabs(items: AppearanceMode.allCases.map { ($0, $0.title) }, selected: $store.appearance, fill: true, size: 38)
+                        if !theme.supportsBoth {
+                            Text("目前的主題「\(theme.name)」只有\(theme.light == nil ? "深色" : "淺色")，這個設定對它沒有作用。")
+                                .font(AppFont.ui(12)).foregroundStyle(palette.text4)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            .background(palette.background)
+            .navigationTitle("字級與外觀")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .sheetChrome()
+    }
+
+    private func stepButton(_ symbol: String, label: String, by delta: Double) -> some View {
+        Button {
+            let next = ((themeStore.fontScale + delta) * 20).rounded() / 20
+            themeStore.fontScale = min(Self.range.upperBound, max(Self.range.lowerBound, next))
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(palette.text2)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
 struct OutlineSheet: View {
     @Environment(\.palette) private var palette
     let outline: [OutlineEntry]
@@ -346,13 +490,18 @@ struct OutlineSheet: View {
             List(outline) { entry in
                 Button { jump(entry.id) } label: {
                     Text(entry.text)
+                        .font(AppFont.ui(15, entry.level <= 2 ? .medium : .regular))
                         .padding(.leading, CGFloat(max(0, entry.level - 2)) * 16)
                         .foregroundStyle(palette.text)
                 }
+                .listRowBackground(palette.surface)
             }
+            .scrollContentBackground(.hidden)
+            .background(palette.background)
             .navigationTitle("目錄")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .sheetChrome()
     }
 }
 

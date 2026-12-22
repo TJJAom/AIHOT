@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「我的」分頁：閱讀足跡、收藏、外觀、播報、通知、關於。
+/// 「我的」分頁：閱讀足跡、收藏、外觀、用聽的、通知、關於。
 struct MeView: View {
     @Environment(\.palette) private var palette
     @Environment(FavoritesStore.self) private var favorites
@@ -35,7 +35,7 @@ struct MeView: View {
         // 查系統語音清單要一點時間，畫面出來後再查。
         .task { voiceName = speech.voiceQualityName }
         .sheet(isPresented: $showWhatsNew) {
-            WhatsNewSheet().presentationDragIndicator(.visible)
+            WhatsNewSheet()
         }
     }
 
@@ -73,20 +73,21 @@ struct MeView: View {
                     let recent = Array(favorites.entries.prefix(3))
                     ForEach(recent) { entry in
                         NavigationLink(value: Route.item(id: entry.id)) {
-                            FavoriteRow(entry: entry, divider: entry.id != recent.last?.id)
+                            FavoriteLine(entry: entry, divider: entry.id != recent.last?.id)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressable)
                     }
                 }
             }
-            .cardSurface(palette, radius: 14)
+            .cardSurface()
         }
     }
 
     // MARK: 設定
 
     private var appearanceSection: some View {
-        SettingsCard(title: "外觀") {
+        @Bindable var store = themeStore
+        return SettingsCard(title: "外觀") {
             NavigationLink(value: Route.themes) {
                 SettingsRow(icon: "paintpalette", title: "主題", chevron: true) {
                     HStack(spacing: 3) {
@@ -98,7 +99,15 @@ struct MeView: View {
                     SettingsValue(text: themeStore.theme.name)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
+            VStack(spacing: 0) {
+                SettingsRow(icon: "circle.lefthalf.filled", title: "深淺色", divider: false) {
+                    if !store.theme.supportsBoth { SettingsValue(text: "這套只有\(store.theme.light == nil ? "深色" : "淺色")") }
+                }
+                PillTabs(items: AppearanceMode.allCases.map { ($0, $0.title) }, selected: $store.appearance, fill: true, size: 34)
+                    .padding(.horizontal, 14).padding(.bottom, 14)
+            }
+            .overlay(alignment: .bottom) { Rectangle().fill(palette.lineSoft).frame(height: 1).padding(.leading, 56) }
             NavigationLink(value: Route.appIcon) {
                 SettingsRow(icon: "app.badge", title: "App 圖示", chevron: true) {
                     Image(appIcon.previewName).resizable().frame(width: 24, height: 24)
@@ -106,13 +115,13 @@ struct MeView: View {
                     SettingsValue(text: appIcon.title)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             VStack(spacing: 2) {
                 SettingsRow(icon: "textformat.size", title: "內文字級", divider: false) {
-                    Text("\(Int((themeStore.fontScale * 100).rounded()))%")
+                    Text("\(Int((store.fontScale * 100).rounded()))%")
                         .font(AppFont.mono(13.5, .semibold)).foregroundStyle(palette.text4)
                 }
-                Slider(value: Binding(get: { themeStore.fontScale }, set: { themeStore.fontScale = $0 }), in: 0.85...1.5, step: 0.05)
+                Slider(value: $store.fontScale, in: 0.85...1.5, step: 0.05)
                     .tint(palette.accent)
                     .padding(.horizontal, 14).padding(.bottom, 12)
                     .accessibilityLabel("內文字級")
@@ -121,13 +130,13 @@ struct MeView: View {
     }
 
     private var speechSection: some View {
-        SettingsCard(title: "播報", footer: "文章、日報和精選都可以用聽的（耳機圖示）。想要更自然的聲音，到 iPhone 的「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載標示「優化」或「高品質」的語音，日耕會自動改用。") {
+        @Bindable var speech = speech
+        return SettingsCard(title: AppCopy.listen, footer: "文章、日報和精選都可以用聽的（耳機圖示）。想要更自然的聲音，到 iPhone 的「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載標示「優化」或「高品質」的語音，App 會自動改用。") {
             VStack(alignment: .leading, spacing: 10) {
                 SettingsRow(icon: "speedometer", title: "語速", divider: false) {
                     if !voiceName.isEmpty { SettingsValue(text: "目前語音：\(voiceName)") }
                 }
-                PillTabs(items: SpeechText.rates.map { ($0.value, $0.label) },
-                         selected: Binding(get: { speech.rate }, set: { speech.rate = $0 }), fill: true, size: 34)
+                PillTabs(items: SpeechText.rates.map { ($0.value, $0.label) }, selected: $speech.rate, fill: true, size: 34)
                     .padding(.horizontal, 14).padding(.bottom, 14)
             }
         }
@@ -140,18 +149,22 @@ struct MeView: View {
                     SettingsValue(text: pushStatusText)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
         }
     }
 
     private var aboutSection: some View {
         SettingsCard(title: "關於") {
+            NavigationLink(value: Route.widgets) {
+                SettingsRow(icon: "square.grid.2x2", title: "小工具與 Siri", chevron: true)
+            }
+            .buttonStyle(.pressable)
             Button { showWhatsNew = true } label: {
                 SettingsRow(icon: "sparkles", title: "這一版的新功能", chevron: true)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
             Link(destination: AppConfig.apiBaseURL) {
-                SettingsRow(icon: "globe", title: "日耕 AI 熱點 網站", chevron: true)
+                SettingsRow(icon: "globe", title: "\(AppCopy.siteName) 網站", chevron: true)
             }
             Link(destination: AppConfig.apiBaseURL.appendingPathComponent("privacy")) {
                 SettingsRow(icon: "hand.raised", title: "隱私權說明", chevron: true)
@@ -160,7 +173,7 @@ struct MeView: View {
                 SettingsRow(icon: "doc.text", title: "使用規則", chevron: true)
             }
             SettingsRow(icon: "info.circle", title: "版本", divider: false) {
-                SettingsValue(text: AppConfig.userAgent.replacingOccurrences(of: "AIHot-iOS/", with: ""))
+                SettingsValue(text: AppConfig.versionText)
             }
         }
     }
@@ -175,150 +188,5 @@ struct MeView: View {
         case .failed: return "失敗"
         case .unknown: return "未設定"
         }
-    }
-}
-
-/// 收藏的一列：標題兩行、來源與收藏日期。
-struct FavoriteRow: View {
-    @Environment(\.palette) private var palette
-    let entry: FavoritesStore.Entry
-    var divider = true
-
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_Hant_TW")
-        f.timeZone = DateText.zone
-        f.dateFormat = "M月d日"
-        return f
-    }()
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "bookmark.fill").font(.system(size: 13)).foregroundStyle(palette.accent).padding(.top, 3)
-            VStack(alignment: .leading, spacing: 5) {
-                Text(entry.title)
-                    .font(AppFont.ui(15, .semibold)).lineSpacing(3).foregroundStyle(palette.text)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                HStack(spacing: 6) {
-                    Text(entry.sourceName).lineLimit(1)
-                    Text("·")
-                    Text("\(Self.dateFormatter.string(from: entry.savedAt)) 收藏")
-                }
-                .font(AppFont.ui(12)).foregroundStyle(palette.text4)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.text4).padding(.top, 4)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 13)
-        .contentShape(Rectangle())
-        .overlay(alignment: .bottom) {
-            if divider { Rectangle().fill(palette.lineSoft).frame(height: 1).padding(.leading, 39) }
-        }
-    }
-}
-
-// MARK: 閱讀足跡
-
-/// 閱讀足跡：連續天數、最近七天、累計，以及最近七天每天讀幾篇的長條。
-struct ReadingStatsCard: View {
-    @Environment(\.palette) private var palette
-    @Environment(ReadStore.self) private var readStore
-    @State private var grown = false
-
-    var body: some View {
-        let today = DateText.todayKey
-        let days = ReadingMath.lastDays(7, daily: readStore.daily, today: today)
-        let peak = max(1, days.map(\.count).max() ?? 1)
-        let top = ReadingMath.topCategories(readStore.categories, limit: 3)
-
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Kicker(text: "閱讀足跡")
-                Spacer()
-                if readStore.streak >= 2 {
-                    HStack(spacing: 4) {
-                        Image(systemName: "flame.fill").font(.system(size: 11))
-                        Text("連續 \(readStore.streak) 天")
-                    }
-                    .font(AppFont.ui(12, .semibold)).foregroundStyle(palette.hot)
-                    .padding(.horizontal, 9).frame(height: 22)
-                    .background(palette.hotSoft, in: Capsule())
-                }
-            }
-
-            HStack(alignment: .top, spacing: 0) {
-                stat("\(days.last?.count ?? 0)", unit: "篇", label: "今天")
-                Rectangle().fill(palette.line).frame(width: 1, height: 38)
-                stat("\(readStore.weekCount)", unit: "篇", label: "最近七天").padding(.leading, 16)
-                Rectangle().fill(palette.line).frame(width: 1, height: 38)
-                stat("\(readStore.total)", unit: "篇", label: "累計讀過").padding(.leading, 16)
-            }
-
-            HStack(alignment: .bottom, spacing: 10) {
-                ForEach(days, id: \.day) { entry in
-                    VStack(spacing: 6) {
-                        Text(entry.count > 0 ? "\(entry.count)" : " ")
-                            .font(AppFont.mono(10.5, .semibold))
-                            .foregroundStyle(entry.day == today ? palette.accent : palette.text4)
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                            .fill(barColor(entry.count, isToday: entry.day == today))
-                            .frame(height: barHeight(entry.count, peak: peak))
-                        Text(entry.day == today ? "今天" : DateText.weekdayShort(entry.day).replacingOccurrences(of: "週", with: ""))
-                            .font(AppFont.ui(10.5, entry.day == today ? .semibold : .regular))
-                            .foregroundStyle(entry.day == today ? palette.accent : palette.text4)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(height: 92, alignment: .bottom)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("最近七天共讀了 \(readStore.weekCount) 篇")
-
-            if readStore.total == 0 {
-                Text("打開任何一篇文章，就會開始記錄。").font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
-            } else if !top.isEmpty {
-                HStack(spacing: 6) {
-                    Text("最常讀").font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
-                    ForEach(top, id: \.key) { entry in
-                        Badge(text: "\(Category.label(for: entry.key) ?? entry.key) \(entry.count)", tone: .accent)
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                palette.surface
-                RadialGradient(colors: [palette.accentSoft, palette.accent.opacity(0)], center: .topTrailing, startRadius: 0, endRadius: 280)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
-        .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) { grown = true } }
-    }
-
-    private func barColor(_ count: Int, isToday: Bool) -> Color {
-        if count == 0 { return palette.sunk }
-        return isToday ? palette.accent : palette.accent.opacity(0.45)
-    }
-
-    /// 長條高度：最多的那天 56pt，其他依比例；出現時由矮長高。
-    private func barHeight(_ count: Int, peak: Int) -> CGFloat {
-        if count == 0 { return 4 }
-        let full = 56 * CGFloat(count) / CGFloat(max(1, peak))
-        return max(8, grown ? full : full * 0.1)
-    }
-
-    private func stat(_ value: String, unit: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(value).font(.system(size: 28, weight: .black)).monospacedDigit().foregroundStyle(palette.text)
-                    .contentTransition(.numericText())
-                Text(unit).font(AppFont.ui(12)).foregroundStyle(palette.text4)
-            }
-            Text(label).font(AppFont.ui(12)).foregroundStyle(palette.text4)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

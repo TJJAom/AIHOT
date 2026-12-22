@@ -1,30 +1,33 @@
 import SwiftUI
 
-/// 我的 → 主題：最上面是自訂主題，下面依「跟隨系統／淺色／深色」分組列出內建主題。
+/// 我的 → 主題：上面切深淺色，接著是自訂主題，下面分組列出內建主題。
 struct ThemePickerView: View {
     @Environment(\.palette) private var palette
     @Environment(ThemeStore.self) private var themeStore
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
-    private static let groups: [(title: String, note: String, appearance: AppTheme.Appearance)] = [
-        (title: "跟隨系統", note: "白天淺色、晚上深色，跟著 iPhone 的外觀切換。", appearance: .system),
-        (title: "淺色", note: "不管系統設定，固定用淺色。", appearance: .light),
-        (title: "深色", note: "不管系統設定，固定用深色。", appearance: .dark),
-    ]
 
     var body: some View {
+        @Bindable var store = themeStore
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("深淺色").font(AppFont.ui(18, .bold)).foregroundStyle(palette.text)
+                    PillTabs(items: AppearanceMode.allCases.map { ($0, $0.title) }, selected: $store.appearance, fill: true, size: 38)
+                    Text("有淺有深的主題（預覽斜切成兩半）照這裡切換；標著「深色」或「淺色」的主題固定用那一種。")
+                        .font(AppFont.ui(12)).lineSpacing(3).foregroundStyle(palette.text4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 CustomThemeSection()
-                ForEach(Self.groups, id: \.title) { group in
-                    let themes = AppTheme.themes(group.appearance)
+                ForEach(AppTheme.Group.allCases) { group in
+                    let themes = AppTheme.themes(in: group)
                     VStack(alignment: .leading, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(group.title).font(AppFont.ui(18, .bold)).foregroundStyle(palette.text)
                                 Text("\(themes.count) 套").font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
                             }
-                            Text(group.note).font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+                            Text(group.blurb).font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
                         }
                         LazyVGrid(columns: columns, spacing: 12) {
                             ForEach(themes) { theme in
@@ -33,14 +36,15 @@ struct ThemePickerView: View {
                                 } label: {
                                     ThemePreviewCard(theme: theme, selected: theme.id == themeStore.themeID)
                                 }
-                                .buttonStyle(CardPressStyle())
-                                .accessibilityLabel("主題 \(theme.name)\(theme.id == themeStore.themeID ? "，使用中" : "")")
+                                .buttonStyle(.pressable)
+                                .accessibilityLabel("\(theme.name)，\(theme.blurb)")
+                                .accessibilityAddTraits(theme.id == themeStore.themeID ? .isSelected : [])
                             }
                         }
                     }
                 }
             }
-            .padding(16)
+            .padding(16).padding(.bottom, 16)
         }
         .themedBackground()
         .navigationTitle("主題（\(AppTheme.all.count) 套）")
@@ -49,76 +53,115 @@ struct ThemePickerView: View {
     }
 }
 
-/// 以該主題自己的色票畫一張迷你頁面預覽，不受目前主題影響。跟隨系統的主題左半淺色、右半深色。
+/// 一個主題的預覽卡：上面是用它自己的色票畫的迷你頁面，下面是名稱與一句說明。有淺有深的主題斜切一半各畫一種。
 struct ThemePreviewCard: View {
     @Environment(\.palette) private var current
     let theme: AppTheme
     let selected: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            preview
-                .frame(height: 118)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(current.line, lineWidth: 1))
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(theme.name).font(AppFont.ui(14, .semibold)).foregroundStyle(current.text).lineLimit(1)
-                    Text(theme.blurb).font(AppFont.ui(11.5)).lineSpacing(2).foregroundStyle(current.text4)
-                        .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        VStack(alignment: .leading, spacing: 9) {
+            ZStack {
+                if let light = theme.light, let dark = theme.dark {
+                    ThemeMiniPage(palette: light, style: theme.style)
+                    ThemeMiniPage(palette: dark, style: theme.style).clipShape(DiagonalHalf())
+                } else {
+                    ThemeMiniPage(palette: theme.palette(for: .light, mode: .system), style: theme.style)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 18))
-                    .foregroundStyle(selected ? current.accent : current.lineStrong)
             }
-        }
-        .padding(10)
-        .background(current.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .strokeBorder(selected ? current.accent : current.line, lineWidth: selected ? 2 : 1))
-    }
-
-    @ViewBuilder private var preview: some View {
-        if theme.appearance == .system {
-            HStack(spacing: 0) {
-                ThemeMiniPage(palette: theme.light)
-                ThemeMiniPage(palette: theme.dark)
+            .frame(height: 116)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(selected ? current.accent : current.line, lineWidth: selected ? 2 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(current.accentContrast, current.accent)
+                        .padding(7)
+                }
             }
-        } else {
-            ThemeMiniPage(palette: theme.appearance == .dark ? theme.dark : theme.light)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(theme.name).font(AppFont.ui(14.5, .semibold)).foregroundStyle(current.text).lineLimit(1)
+                    if !theme.supportsBoth {
+                        Text(theme.light == nil ? "深色" : "淺色")
+                            .font(AppFont.ui(10.5, .medium)).foregroundStyle(current.text3)
+                            .padding(.horizontal, 6).frame(height: 17)
+                            .background(current.sunk, in: Capsule())
+                    }
+                }
+                Text(theme.blurb)
+                    .font(AppFont.ui(11.5)).lineSpacing(2).foregroundStyle(current.text4)
+                    .lineLimit(2, reservesSpace: true)
+                    .multilineTextAlignment(.leading)
+            }
+            .padding(.horizontal, 2)
         }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(radius: 16)
     }
 }
 
-/// 用指定色票畫的迷你頁面：分類藥丸列，下面兩張帶時間軸節點的卡片。
+/// 右下半邊（斜切）：有淺有深的主題，左上畫淺色、右下畫深色。
+private struct DiagonalHalf: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + rect.width * 0.62, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.38, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// 用指定色票畫的迷你頁面：背景（含主題自己的網格或光暈）、藥丸列，下面兩張帶時間軸節點的卡片。
 struct ThemeMiniPage: View {
     let palette: AppTheme.Palette
+    let style: ThemeStyle
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 4) {
-                Capsule().fill(palette.surface).frame(width: 24, height: 9)
-                    .overlay(Capsule().strokeBorder(palette.lineStrong, lineWidth: 0.5))
+                Capsule().fill(palette.accent).frame(width: 24, height: 9)
                 Capsule().fill(palette.sunk).frame(width: 16, height: 9)
                 Capsule().fill(palette.sunk).frame(width: 16, height: 9)
             }
-            miniCard(title: 0.9, hot: true)
-            miniCard(title: 0.65, hot: false)
+            miniCard(title: 0.9, category: Category.allCases[0], hot: true)
+            miniCard(title: 0.65, category: Category.allCases[1], hot: false)
         }
         .padding(9)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(palette.background)
+        .background { backdrop }
     }
 
-    private func miniCard(title: CGFloat, hot: Bool) -> some View {
-        HStack(alignment: .top, spacing: 5) {
-            Circle().fill(palette.accent).frame(width: 5, height: 5).padding(.top, 7)
+    private var backdrop: some View {
+        ZStack {
+            palette.background
+            switch style.backdrop {
+            case .plain:
+                EmptyView()
+            case .grid:
+                GridLines(spacing: 9).stroke(palette.accent.opacity(0.14), lineWidth: 0.5)
+            case .glow:
+                RadialGradient(colors: [palette.accent.opacity(0.3), palette.accent.opacity(0)], center: .top, startRadius: 0, endRadius: 110)
+            }
+        }
+    }
+
+    private func miniCard(title: CGFloat, category: Category, hot: Bool) -> some View {
+        let tint = category.tint(palette, monochrome: style.monochrome)
+        let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+        return HStack(alignment: .top, spacing: 5) {
+            Circle().fill(tint).frame(width: 5, height: 5).padding(.top, 7)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 4) {
-                    Capsule().fill(palette.text4).frame(width: 20, height: 3)
+                    Capsule().fill(tint).frame(width: 14, height: 4)
+                    Capsule().fill(palette.text4).frame(width: 18, height: 3)
                     Spacer(minLength: 0)
-                    Capsule().fill(hot ? palette.hot : palette.accent).frame(width: 11, height: 6)
+                    Circle().stroke(hot ? palette.hot : palette.accent, lineWidth: 1.5).frame(width: 7, height: 7)
                 }
                 Capsule().fill(palette.text).frame(height: 5).frame(maxWidth: .infinity, alignment: .leading)
                     .scaleEffect(x: title, y: 1, anchor: .leading)
@@ -126,13 +169,17 @@ struct ThemeMiniPage: View {
                     .scaleEffect(x: title * 0.75, y: 1, anchor: .leading)
             }
             .padding(6)
-            .background(palette.surface, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(palette.line, lineWidth: 0.5))
+            .background {
+                shape.fill(palette.surface)
+                    .shadow(color: style.card == .elevated ? .black.opacity(palette.isDark ? 0.4 : 0.12) : .clear, radius: 3, y: 2)
+            }
+            .overlay(shape.strokeBorder(style.card == .glow ? palette.accent.opacity(0.55) : palette.line,
+                                        lineWidth: style.card == .glow ? 1 : 0.5))
         }
     }
 }
 
-/// 自訂主題：挑底色、挑強調色（預設色票或系統選色器），改了就立刻套用。
+/// 自訂主題：挑底色、挑強調色（預設色票或系統選色器）、要不要染色與發光，改了就立刻套用。
 private struct CustomThemeSection: View {
     @Environment(\.palette) private var palette
     @Environment(ThemeStore.self) private var themeStore
@@ -148,14 +195,14 @@ private struct CustomThemeSection: View {
         let custom = themeStore.customTheme
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 14) {
-                ThemeMiniPage(palette: custom.light)
+                ThemeMiniPage(palette: custom.palette(for: .light, mode: .system), style: custom.style)
                     .frame(width: 128, height: 118)
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
                 VStack(alignment: .leading, spacing: 8) {
-                    Kicker(text: "自訂主題")
-                    Text("自己挑底色和強調色，調到順眼為止。")
-                        .font(AppFont.ui(13)).lineSpacing(4).foregroundStyle(palette.text3)
+                    Text("自訂主題").font(AppFont.ui(18, .bold)).foregroundStyle(palette.text)
+                    Text("自己挑底色和強調色，改了馬上套用。")
+                        .font(AppFont.ui(12.5)).lineSpacing(3).foregroundStyle(palette.text4)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if active {
@@ -169,7 +216,7 @@ private struct CustomThemeSection: View {
                                 .padding(.horizontal, 18).frame(height: 32)
                                 .background(palette.accent, in: Capsule())
                         }
-                        .buttonStyle(CardPressStyle())
+                        .buttonStyle(.pressable)
                     }
                 }
                 .frame(height: 118, alignment: .topLeading)
@@ -177,29 +224,34 @@ private struct CustomThemeSection: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 Text("底色").font(AppFont.ui(12.5, .semibold)).foregroundStyle(palette.text3)
-                PillTabs(items: AppTheme.CustomBase.allCases.map { ($0, $0.label) }, selected: baseBinding, fill: true, size: 34)
+                PillTabs(items: AppTheme.CustomBase.allCases.map { ($0, $0.label) }, selected: applying(\.customBase), fill: true, size: 34)
             }
 
             VStack(alignment: .leading, spacing: 10) {
                 Text("強調色").font(AppFont.ui(12.5, .semibold)).foregroundStyle(palette.text3)
                 LazyVGrid(columns: swatchColumns, spacing: 10) {
                     ForEach(Self.presets, id: \.self) { hex in
-                        Button { choose(hex) } label: { swatch(hex, selected: themeStore.customAccent == hex) }
+                        let selected = themeStore.customAccent == hex
+                        Button { applying(\.customAccent).wrappedValue = hex } label: { swatch(hex, selected: selected) }
                             .buttonStyle(.plain)
                             .accessibilityLabel("強調色 \(String(format: "#%06X", hex))")
+                            .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 ColorPicker(selection: colorBinding, supportsOpacity: false) {
                     Text("其他顏色").font(AppFont.ui(14.5)).foregroundStyle(palette.text)
                 }
-                Toggle(isOn: tintBinding) {
+                Toggle(isOn: applying(\.customTinted)) {
                     Text("底色染一點強調色").font(AppFont.ui(14.5)).foregroundStyle(palette.text)
                 }
-                .tint(palette.accent)
+                Toggle(isOn: applying(\.customGlow)) {
+                    Text("卡片發光").font(AppFont.ui(14.5)).foregroundStyle(palette.text)
+                }
             }
+            .tint(palette.accent)
         }
         .padding(14)
-        .cardSurface(palette, radius: 16)
+        .cardSurface(radius: 16)
     }
 
     private func swatch(_ hex: UInt32, selected: Bool) -> some View {
@@ -210,36 +262,21 @@ private struct CustomThemeSection: View {
             .frame(maxWidth: .infinity)
     }
 
-    /// 動了任何一項就直接切到自訂主題，改什麼馬上看得到。
-    private func choose(_ hex: UInt32) {
-        withAnimation(.easeInOut(duration: 0.25)) {
-            themeStore.customAccent = hex
-            themeStore.themeID = AppTheme.customID
-        }
-    }
-
-    private var baseBinding: Binding<AppTheme.CustomBase> {
-        Binding(get: { themeStore.customBase }, set: { base in
+    /// 自訂主題的一項設定：動了就直接切到自訂主題，改什麼馬上看得到。
+    private func applying<Value>(_ key: ReferenceWritableKeyPath<ThemeStore, Value>) -> Binding<Value> {
+        Binding(get: { themeStore[keyPath: key] }, set: { value in
             withAnimation(.easeInOut(duration: 0.25)) {
-                themeStore.customBase = base
+                themeStore[keyPath: key] = value
                 themeStore.themeID = AppTheme.customID
             }
         })
     }
 
+    /// 系統選色器拖動時會連續改值，不加動畫才跟手。
     private var colorBinding: Binding<Color> {
         Binding(get: { Color(hex: themeStore.customAccent) }, set: { color in
             themeStore.customAccent = color.rgbHex
             themeStore.themeID = AppTheme.customID
-        })
-    }
-
-    private var tintBinding: Binding<Bool> {
-        Binding(get: { themeStore.customTinted }, set: { on in
-            withAnimation(.easeInOut(duration: 0.25)) {
-                themeStore.customTinted = on
-                themeStore.themeID = AppTheme.customID
-            }
         })
     }
 }

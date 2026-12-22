@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 速覽：把精選一張一張滑著看（標題、摘要、推薦理由、AI 評分環）。
-/// 左右滑換下一則；按耳機可以邊播報邊自動翻頁；「閱讀全文」推進文章頁。
+/// 左右滑換下一則；按耳機可以邊聽邊自動翻頁；「閱讀全文」推進文章頁。
 struct DeckView: View {
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -63,7 +63,7 @@ struct DeckView: View {
             }
             Spacer(minLength: 0)
             HeaderIconButton(systemName: speakingDeck && speech.isPlaying ? "pause.fill" : "headphones",
-                             label: speakingDeck && speech.isPlaying ? "暫停播報" : "邊聽邊看",
+                             label: speakingDeck && speech.isPlaying ? "暫停\(AppCopy.listen)" : "邊聽邊看",
                              active: speakingDeck) { toggleSpeech() }
         }
         .padding(.horizontal, 16)
@@ -82,7 +82,7 @@ struct DeckView: View {
                     .background(palette.surface, in: Circle())
                     .overlay(Circle().strokeBorder(palette.lineStrong, lineWidth: 1))
             }
-            .buttonStyle(CardPressStyle())
+            .buttonStyle(PressableStyle())
             .sensoryFeedback(.impact(weight: .light), trigger: saved)
             .accessibilityLabel(saved ? "取消收藏" : "收藏")
 
@@ -94,7 +94,7 @@ struct DeckView: View {
                     .background(palette.surface, in: Circle())
                     .overlay(Circle().strokeBorder(palette.lineStrong, lineWidth: 1))
             }
-            .buttonStyle(CardPressStyle())
+            .buttonStyle(PressableStyle())
             .accessibilityLabel("分享")
 
             NavigationLink(value: Route.item(id: card.item.id)) {
@@ -107,12 +107,12 @@ struct DeckView: View {
                 .frame(maxWidth: .infinity).frame(height: 50)
                 .background(palette.accent, in: Capsule())
             }
-            .buttonStyle(CardPressStyle())
+            .buttonStyle(PressableStyle())
         }
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 10)
     }
 
-    // MARK: 播報同步
+    // MARK: 和聲音同步
 
     private func toggleSpeech() {
         guard let card else { return }
@@ -128,14 +128,14 @@ struct DeckView: View {
         }
     }
 
-    /// 手動滑到另一張：正在播報就跟著跳過去（暫停中不自動開始播）。
+    /// 手動滑到另一張：正在唸就跟著跳過去（暫停中不自動開始）。
     private func syncSpeech(to new: Int) {
         guard speakingDeck, speech.isPlaying, cards.indices.contains(new) else { return }
         let id = cards[new].item.id
         if speech.currentID != id { speech.jump(toID: id) }
     }
 
-    /// 播報換到下一則：畫面跟著翻頁。
+    /// 唸到下一則：畫面跟著翻頁。
     private func follow(_ id: String?) {
         guard speakingDeck, let id, let i = cards.firstIndex(where: { $0.item.id == id }), i != index else { return }
         withAnimation(.easeInOut(duration: 0.3)) { index = i }
@@ -155,8 +155,12 @@ private struct DeckPage: View {
                 content
                     .padding(22)
                     .frame(maxWidth: .infinity, minHeight: max(0, geo.size.height - 24), alignment: .topLeading)
-                    .background { RaisedCard(fill: palette.surface, radius: 22, shadow: .black.opacity(0.08), blur: 14, y: 6) }
-                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+                    .cardSurface(radius: 22)
+                    .background {
+                        // 速覽的卡片一律浮起來，不管主題的卡片是不是平的。
+                        RoundedRectangle(cornerRadius: 22, style: .continuous).fill(palette.surface)
+                            .shadow(color: .black.opacity(palette.isDark ? 0.4 : 0.08), radius: 14, y: 6)
+                    }
                     .padding(.horizontal, 14).padding(.vertical, 12)
             }
             .scrollIndicators(.hidden)
@@ -183,13 +187,13 @@ private struct DeckPage: View {
                     .font(AppFont.ui(13)).foregroundStyle(palette.text4)
                 }
                 Spacer(minLength: 8)
-                if let score = item.score { ScoreRing(score: score, size: 68) }
+                ScoreRing(score: item.score, size: 68, labeled: true)
             }
 
             HStack(spacing: 6) {
                 if item.selected { Badge(text: "精選", tone: .selected, dot: true) }
                 if item.channel == "firstParty" { Badge(text: "一手", tone: .accent) }
-                if let c = Category.label(for: item.category) { Badge(text: c) }
+                CategoryChip(key: item.category)
             }
             .padding(.top, 16)
 
@@ -256,7 +260,7 @@ private struct DeckEndPage: View {
                     .padding(.horizontal, 28).frame(height: 48)
                     .background(palette.accent, in: Capsule())
             }
-            .buttonStyle(CardPressStyle())
+            .buttonStyle(PressableStyle())
             .padding(.top, 8)
         }
         .padding(32)
@@ -296,13 +300,13 @@ private struct DeckProgress: View {
     }
 }
 
-/// 背景：底色上兩團很淡的光（強調色與熱點色），每個主題看起來都不一樣。
+/// 背景：主題自己的頁面背景，再加兩團很淡的光（強調色與熱點色），每個主題看起來都不一樣。
 private struct DeckBackdrop: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
         ZStack {
-            palette.background
+            ThemeBackdrop()
             RadialGradient(colors: [palette.accent.opacity(0.2), palette.accent.opacity(0)],
                            center: .topTrailing, startRadius: 0, endRadius: 420)
             RadialGradient(colors: [palette.hot.opacity(0.1), palette.hot.opacity(0)],

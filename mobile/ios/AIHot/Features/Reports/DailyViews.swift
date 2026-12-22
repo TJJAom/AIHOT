@@ -16,7 +16,7 @@ struct DailyHomeView: View {
     var body: some View {
         Group {
             switch state {
-            case .idle, .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .idle, .loading: PaperSkeleton()
             case let .failed(error): ErrorStateView(error: error) { await load() }
             case let .loaded(page):
                 ReportPaperView(kind: kind, report: page.report, index: page.index, showOutline: $showOutline) {
@@ -69,7 +69,7 @@ struct DailyReportView: View {
     var body: some View {
         Group {
             switch state {
-            case .idle, .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .idle, .loading: PaperSkeleton()
             case let .failed(error): ErrorStateView(error: error) { await load() }
             case let .loaded((report, index)):
                 ReportPaperView(kind: kind, report: report, index: index, showOutline: $showOutline) {
@@ -161,6 +161,7 @@ struct ReportPaperView<Top: View>: View {
     @Environment(\.palette) private var palette
     /// 分頁列的訊號（再點一次「日報」回到頂端）；從日曆或其他地方開啟時可能沒有。
     @Environment(TabSignals.self) private var signals: TabSignals?
+    @Environment(ReadingQueue.self) private var queue
     let kind: ReportKind
     let report: ReportDetail?
     let index: [ReportNavigationEntry]
@@ -197,6 +198,9 @@ struct ReportPaperView<Top: View>: View {
                 }
             }
         }
+        // 從這一期點進文章，文章底下的「接著讀」照這一期的順序走。
+        .onAppear { if let report { queue.set(report) } }
+        .onChange(of: report?.key) { _, _ in if let report { queue.set(report) } }
     }
 }
 
@@ -238,6 +242,7 @@ struct ReportOutlineSheet: View {
             .scrollContentBackground(.hidden).background(palette.background)
             .navigationTitle("本期目錄").navigationBarTitleDisplayMode(.inline)
         }
+        .sheetChrome()
     }
 }
 
@@ -309,7 +314,7 @@ struct ReportPaper: View {
             VStack(spacing: 10) {
                 Text("（本期完）").font(AppFont.ui(13, .semibold)).tracking(8).foregroundStyle(palette.text4)
                 HStack(spacing: 0) {
-                    Text("日耕 AI 熱點 \(kind.name)根據公開報道自動整理，每條都附原文 · ")
+                    Text("\(AppCopy.siteName) \(kind.name)根據公開報道自動整理，每條都附原文 · ")
                     NavigationLink(value: Route.dailyArchive) { Text("日報合訂本").fontWeight(.medium).foregroundStyle(palette.text3) }
                 }
                 .font(AppFont.ui(12)).foregroundStyle(palette.text4)
@@ -320,9 +325,9 @@ struct ReportPaper: View {
     }
 }
 
-// MARK: 播報與分享
+// MARK: 用聽的與分享
 
-/// 報頭下方的兩顆按鈕：播報本期（已經在播這一期時變成暫停／繼續）、分享圖卡。
+/// 報頭下方的兩顆按鈕：把這一期從頭條唸到快訊（已經在播這一期時變成暫停／繼續）、分享圖卡；右邊是大約要讀、要聽多久。
 private struct ReportActions: View {
     @Environment(\.palette) private var palette
     @Environment(SpeechPlayer.self) private var speech
@@ -337,19 +342,22 @@ private struct ReportActions: View {
         HStack(spacing: 10) {
             Button {
                 if mine { speech.toggle() }
-                else { speech.play(SpeechQueue.report(report, kind: kind), title: "\(kind.name)播報", source: source) }
+                else { speech.play(SpeechQueue.report(report, kind: kind), title: "\(kind.name)\(AppCopy.listen)", source: source) }
             } label: {
                 pill(icon: mine && speech.isPlaying ? "pause.fill" : "headphones",
-                     text: mine ? (speech.isPlaying ? "暫停播報" : "繼續播報") : "播報本期", filled: true)
+                     text: mine ? "\(speech.isPlaying ? "暫停" : "繼續")\(AppCopy.listen)" : "\(AppCopy.listen)本期", filled: true)
             }
-            .buttonStyle(CardPressStyle())
+            .buttonStyle(.pressable)
             Button { shareCard = .report(report, kind: kind) } label: {
                 pill(icon: "photo.on.rectangle", text: "分享圖卡", filled: false)
             }
-            .buttonStyle(CardPressStyle())
+            .buttonStyle(.pressable)
             Spacer(minLength: 0)
-            Text("約 \(report.readingMinutes) 分鐘讀完")
-                .font(AppFont.ui(12)).foregroundStyle(palette.text4).lineLimit(1).minimumScaleFactor(0.7)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("讀 \(report.readingMinutes) 分鐘")
+                Text("聽 \(SpeechQueue.minutes(SpeechQueue.report(report, kind: kind))) 分鐘")
+            }
+            .font(AppFont.ui(11.5)).monospacedDigit().foregroundStyle(palette.text4).lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(.top, 16)
         .sheet(item: $shareCard) { card in ShareCardSheet(content: card) }
@@ -390,7 +398,7 @@ private struct Masthead: View {
             HStack(alignment: .center, spacing: 16) {
                 VStack(alignment: .leading, spacing: 12) {
                     Nameplate(kind: kind).frame(height: 46)
-                    Text("日耕 AI 熱點").font(AppFont.ui(11.5)).tracking(5).foregroundStyle(palette.text4)
+                    Text(AppCopy.siteName).font(AppFont.ui(11.5)).tracking(5).foregroundStyle(palette.text4)
                 }
                 Spacer(minLength: 0)
                 // 報眼：期數、大號日期（網點）與本月出刊日曆。
@@ -466,7 +474,7 @@ struct Nameplate: View {
             }
         } else {
             HStack(spacing: 0) {
-                Text("AI").foregroundStyle(palette.accent)
+                Text(AppCopy.reportWord).foregroundStyle(palette.accent)
                 Text(kind.name).foregroundStyle(palette.text)
             }
             .font(.system(size: 40, weight: .black))
@@ -902,7 +910,7 @@ private struct Neighbours: View {
     let kind: ReportKind
     let index: [ReportNavigationEntry]
 
-    private func titleOf(_ key: String) -> String { index.first { $0.key == key }?.title ?? "日耕 AI 熱點 \(kind.name) · \(key)" }
+    private func titleOf(_ key: String) -> String { index.first { $0.key == key }?.title ?? "\(AppCopy.siteName) \(kind.name) · \(key)" }
     private func label(_ key: String, prev: Bool) -> String {
         switch kind {
         case .daily: "\(prev ? "前一日" : "後一日") · \(DateText.monthDay(key))"
@@ -1006,6 +1014,7 @@ struct ReportCalendarSheet: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } } }
             .appDestinations()
         }
+        .sheetChrome()
         .task(id: month) { await loadMonth(month) }
     }
 
@@ -1112,7 +1121,7 @@ struct DailyArchiveView: View {
     var body: some View {
         Group {
             switch state {
-            case .idle, .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .idle, .loading: PaperSkeleton()
             case let .failed(error): ErrorStateView(error: error) { await load() }
             case let .loaded(index):
                 let groups = Dictionary(grouping: index.items) { String($0.key.prefix(7)) }.sorted { $0.key > $1.key }
@@ -1157,5 +1166,45 @@ struct DailyArchiveView: View {
         state = .loading
         do { state = .loaded(try await APIClient.shared.reportIndex(kind: "daily")) }
         catch { state = .failed(error) }
+    }
+}
+
+/// 報紙還在讀取時的樣子：報頭、頭條與幾行字的灰塊。
+struct PaperSkeleton: View {
+    @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                ForEach(0..<3, id: \.self) { _ in Capsule().fill(palette.sunk).frame(width: 76, height: 36) }
+            }
+            HStack(alignment: .center) {
+                block(width: 150, height: 46)
+                Spacer(minLength: 0)
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(palette.sunk).frame(width: 104, height: 136)
+            }
+            .padding(.vertical, 20)
+            HStack(spacing: 10) {
+                ForEach(0..<2, id: \.self) { _ in Capsule().fill(palette.sunk).frame(width: 110, height: 36) }
+            }
+            ForEach(0..<3, id: \.self) { _ in block(width: nil, height: 28) }
+            ForEach(0..<4, id: \.self) { _ in block(width: nil, height: 13) }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16).padding(.top, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .opacity(pulse ? 0.5 : 1)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.85).repeatForever(autoreverses: true), value: pulse)
+        .onAppear { pulse = true }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("載入中")
+    }
+
+    private func block(width: CGFloat?, height: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 6, style: .continuous).fill(palette.sunk)
+            .frame(maxWidth: width ?? .infinity)
+            .frame(height: height)
     }
 }

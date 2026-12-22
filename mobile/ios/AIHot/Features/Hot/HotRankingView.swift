@@ -5,19 +5,13 @@ struct HotRankingView: View {
     @Environment(\.palette) private var palette
     @State private var state: LoadState<HotResponse> = .idle
 
-    private func rankColor(_ i: Int) -> Color {
-        switch i {
-        case 0: Color(hex: 0xB3402A)
-        case 1: Color(hex: 0xA3642F)
-        case 2: Color(hex: 0x96702E)
-        default: Color(hex: 0x6B7684)
-        }
-    }
-
     var body: some View {
         Group {
             switch state {
-            case .idle, .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .idle, .loading:
+                FeedSkeleton(count: 5, timeline: false)
+                    .padding(.horizontal, 16).padding(.top, 12)
+                    .frame(maxHeight: .infinity, alignment: .top)
             case let .failed(error): ErrorStateView(error: error) { await load() }
             case let .loaded(res):
                 ScrollView {
@@ -33,8 +27,9 @@ struct HotRankingView: View {
                             NavigationLink(value: Route.story(publicId: e.story.publicId)) {
                                 HotRankingRow(index: i, entry: e, peak: peak)
                             }
-                            .buttonStyle(CardPressStyle())
+                            .buttonStyle(.pressable)
                             .padding(.horizontal, 16)
+                            .scrollFade()
                         }
                     }
                     .padding(.bottom, 24)
@@ -64,14 +59,7 @@ private struct HotRankingRow: View {
     let peak: Double
     @State private var grown = false
 
-    private var rankColor: Color {
-        switch index {
-        case 0: Color(hex: 0xB3402A)
-        case 1: Color(hex: 0xA3642F)
-        case 2: Color(hex: 0x96702E)
-        default: Color(hex: 0x6B7684)
-        }
-    }
+    private var rankColor: Color { HotRank.color(index, palette) }
 
     private var excerpt: String? {
         let s = entry.summary ?? entry.latest
@@ -100,9 +88,9 @@ private struct HotRankingRow: View {
             }
         }
         .padding(16)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .bottomLeading) { heatBar }
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+        .cardSurface()
         .onAppear { withAnimation(.easeOut(duration: 0.6).delay(min(0.4, Double(index) * 0.04))) { grown = true } }
     }
 

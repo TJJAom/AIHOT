@@ -1,8 +1,8 @@
 import SwiftUI
 
-// 播報的畫面：迷你播放列（貼在分頁列上方）、播放清單頁，以及各頁共用的播報鈕。
+// 用聽的時候的畫面：迷你播放列（貼在分頁列上方）、播放清單頁，以及各頁共用的耳機鈕。
 
-/// 迷你播放列：播報中才出現，顯示目前這一則與播放控制；點左半邊打開播放清單。
+/// 迷你播放列：有東西在播才出現，顯示目前這一則與播放控制；點左半邊打開播放清單。
 struct MiniPlayerBar: View {
     @Environment(\.palette) private var palette
     @Environment(SpeechPlayer.self) private var speech
@@ -29,16 +29,19 @@ struct MiniPlayerBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("播報中：\(item.title)")
+                .accessibilityLabel("\(AppCopy.listen)中：\(item.title)")
                 .accessibilityHint("打開播放清單")
 
-                control(speech.isPlaying ? "pause.fill" : "play.fill", label: speech.isPlaying ? "暫停" : "繼續播報") { speech.toggle() }
+                control(speech.isPlaying ? "pause.fill" : "play.fill", label: speech.isPlaying ? "暫停" : "繼續\(AppCopy.listen)") { speech.toggle() }
                 control("forward.end.fill", label: "下一則") { speech.next() }
-                control("xmark", label: "停止播報") { speech.stop() }
+                control("xmark", label: "停止\(AppCopy.listen)") { speech.stop() }
             }
             .padding(.leading, 10).padding(.trailing, 4)
             .frame(height: 54)
-            .background { RaisedCard(fill: palette.surface, radius: 16, shadow: .black.opacity(0.14), blur: 10, y: 3) }
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(palette.surface)
+                    .shadow(color: .black.opacity(palette.isDark ? 0.45 : 0.14), radius: 12, y: 4)
+            }
             .overlay(alignment: .bottom) { MiniPlayerProgress().padding(.horizontal, 18) }
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.lineStrong, lineWidth: 1))
             .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 6)
@@ -75,7 +78,7 @@ private struct MiniPlayerProgress: View {
     }
 }
 
-/// 掛在每個分頁的 NavigationStack 外：播報中把迷你播放列放在分頁列上方，推進去的頁面也看得到。
+/// 掛在每個分頁的 NavigationStack 外：有東西在播時把迷你播放列放在分頁列上方，推進去的頁面也看得到。
 struct MiniPlayerInset: ViewModifier {
     @Environment(SpeechPlayer.self) private var speech
     @Environment(TabSignals.self) private var signals
@@ -134,6 +137,7 @@ struct NowPlayingSheet: View {
             }
         }
         .background(palette.background.ignoresSafeArea())
+        .sheetChrome()
         .onChange(of: speech.isActive) { _, active in
             if !active { dismiss() }
         }
@@ -184,7 +188,7 @@ private struct NowPlayingHeader: View {
         @Bindable var speech = speech
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Kicker(text: speech.queueTitle.isEmpty ? "播報" : speech.queueTitle)
+                Kicker(text: speech.queueTitle.isEmpty ? AppCopy.listen : speech.queueTitle)
                 Spacer()
                 Text("\(speech.index + 1) / \(max(1, speech.queue.count))")
                     .font(AppFont.mono(12.5, .semibold)).foregroundStyle(palette.text4)
@@ -230,8 +234,8 @@ private struct NowPlayingHeader: View {
                         .background(palette.accent, in: Circle())
                         .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(CardPressStyle())
-                .accessibilityLabel(speech.isPlaying ? "暫停" : "繼續播報")
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel(speech.isPlaying ? "暫停" : "繼續\(AppCopy.listen)")
                 Spacer()
                 roundButton("forward.end.fill", size: 46, label: "下一則") { speech.next() }
                 Spacer()
@@ -259,14 +263,14 @@ private struct NowPlayingHeader: View {
                 .frame(width: size, height: size)
                 .background(palette.sunk, in: Circle())
         }
-        .buttonStyle(CardPressStyle())
+        .buttonStyle(PressableStyle())
         .accessibilityLabel(label)
     }
 }
 
-// MARK: 播報鈕
+// MARK: 耳機鈕
 
-/// 導覽列上的播報鈕：還沒播這一份時開始播，播的就是這一份時切換暫停／續播。
+/// 導覽列上的耳機鈕：還沒播這一份時開始播，播的就是這一份時切換暫停／續播。
 struct SpeakToolbarButton: View {
     @Environment(SpeechPlayer.self) private var speech
     /// 這一頁內容的佇列來源代號（與 SpeechPlayer.source 比對）。
@@ -279,7 +283,8 @@ struct SpeakToolbarButton: View {
             if mine { speech.toggle() } else { start() }
         } label: {
             Image(systemName: mine && speech.isPlaying ? "pause.circle" : "headphones")
+                .contentTransition(.symbolEffect(.replace))
         }
-        .accessibilityLabel(mine && speech.isPlaying ? "暫停播報" : "播報")
+        .accessibilityLabel(mine && speech.isPlaying ? "暫停\(AppCopy.listen)" : AppCopy.listen)
     }
 }

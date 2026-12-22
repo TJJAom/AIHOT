@@ -80,20 +80,22 @@ final class PoolViewModel {
 
 struct PoolView: View {
     @Environment(\.palette) private var palette
+    @Environment(\.themeStyle) private var style
     @Environment(ReadStore.self) private var readStore
+    @Environment(ReadingQueue.self) private var queue
     @Environment(TabSignals.self) private var signals
     @State private var model = PoolViewModel()
     @State private var searchTask: Task<Void, Never>?
 
     private var searching: Bool { !model.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
-    private var days: [DayGroup<FeedItem>] {
-        let list = readStore.unreadOnly ? model.items.filter { !readStore.ids.contains($0.id) } : model.items
-        return byDay(list) { $0.timelineAt }
+    private var visibleItems: [FeedItem] {
+        readStore.unreadOnly ? model.items.filter { !readStore.ids.contains($0.id) } : model.items
     }
 
     var body: some View {
-        let days = days
+        let items = visibleItems
+        let days = byDay(items) { $0.timelineAt }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -124,7 +126,7 @@ struct PoolView: View {
                     if case let .failed(error) = model.state {
                         ErrorStateView(error: error) { await model.reload() }
                     } else if model.items.isEmpty, model.state.value == nil {
-                        SkeletonFeed().padding(.top, 8)
+                        FeedSkeleton().padding(.horizontal, 16).padding(.top, 8)
                     } else if days.isEmpty {
                         HStack { Spacer(); unreadToggle }.padding(.horizontal, 16).padding(.bottom, 12)
                         if readStore.unreadOnly, !model.items.isEmpty {
@@ -138,21 +140,19 @@ struct PoolView: View {
                         ForEach(Array(days.enumerated()), id: \.element.day) { dayIndex, group in
                             Section {
                                 ForEach(Array(group.entries.enumerated()), id: \.element.id) { i, item in
-                                    TimelineSlot(at: item.timelineAt, isFirst: i == 0, isLast: i == group.entries.count - 1) {
-                                        NavigationLink(value: Route.item(id: item.id)) {
-                                            FeedCard(item: item, showTags: true)
-                                        }
-                                        .buttonStyle(CardPressStyle())
-                                        .feedContextMenu(item)
-                                        // 點開搜尋結果，代表這個搜尋字有用：記進最近搜尋。
-                                        .simultaneousGesture(TapGesture().onEnded { model.rememberQuery() })
+                                    TimelineSlot(at: item.timelineAt, isFirst: i == 0, isLast: i == group.entries.count - 1,
+                                                 tint: Category.tint(for: item.category, palette, monochrome: style.monochrome)) {
+                                        FeedCardLink(item: item, showTags: true)
+                                            // 點開搜尋結果，代表這個搜尋字有用：記進最近搜尋。
+                                            .simultaneousGesture(TapGesture().onEnded { model.rememberQuery() })
                                     }
                                     .padding(.horizontal, 16)
                                     .onAppear { if item.id == model.items.last?.id { Task { await model.loadMore() } } }
                                 }
                                 Color.clear.frame(height: 8)
                             } header: {
-                                DayHeader(day: group.day, count: group.day == DateText.todayKey && !searching ? model.todayCount : nil) {
+                                DayHeader(day: group.day, count: group.day == DateText.todayKey && !searching ? model.todayCount : nil,
+                                          onMarkRead: { markRead(group.entries) }) {
                                     if dayIndex == 0 { unreadToggle }
                                 }
                                 .padding(.bottom, 12)
@@ -172,7 +172,9 @@ struct PoolView: View {
             }
         }
         .themedBackground()
-        .rootChrome("全部動態")
+        .rootChrome("全部動態", subtitle: model.todayCount > 0 ? "今天 \(model.todayCount) 條" : nil)
+        .onAppear { queue.set(items) }
+        .onChange(of: items.map(\.id)) { _, _ in queue.set(visibleItems) }
         .onChange(of: model.query) { _, _ in
             searchTask?.cancel()
             searchTask = Task {
@@ -189,6 +191,13 @@ struct PoolView: View {
 
     private var unreadToggle: some View {
         ToggleChip(title: "只看未讀", on: Binding(get: { readStore.unreadOnly }, set: { readStore.unreadOnly = $0 }))
+    }
+
+    /// 日期列的「這一天全部標為已讀」（只標已經載入的）。不算進閱讀足跡。
+    private func markRead(_ items: [FeedItem]) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            items.forEach { readStore.markRead($0.id, counted: false) }
+        }
     }
 }
 
@@ -232,7 +241,7 @@ struct SuggestionsView: View {
             Kicker(text: "熱門主題")
             FlowLayout(spacing: 8) {
                 ForEach(suggestions.topics.prefix(16)) { t in
-                    NavigationLink(value: Route.topic(slug: t.slug)) { Badge(text: t.name, tone: .accent) }.buttonStyle(.plain)
+                    NavigationLink(value: Route.topic(slug: t.slug)) { Badge(text: t.name, tone: .accent) }.buttonStyle(.pressable)
                 }
             }
         }

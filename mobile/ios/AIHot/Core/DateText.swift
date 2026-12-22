@@ -1,5 +1,7 @@
 import Foundation
 
+// App 與桌面小工具共用的日期文字；只用 Foundation。
+
 // MARK: 日期（網站以 +08:00 為準；台灣同時區）
 
 enum DateText {
@@ -31,7 +33,9 @@ enum DateText {
         return dayKeyF.string(from: d)
     }
 
-    static var todayKey: String { dayKeyF.string(from: Date()) }
+    static func dayKey(_ date: Date) -> String { dayKeyF.string(from: date) }
+
+    static var todayKey: String { dayKey(Date()) }
 
     /// 日期鍵加減天數：「2026-12-22」加 -1 得「2026-12-21」。
     static func addDays(_ key: String, _ delta: Int) -> String {

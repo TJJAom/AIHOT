@@ -1,6 +1,6 @@
 import Foundation
 
-/// 播報佇列裡的一則：一篇精選、文章的一節，或日報的一條。
+/// 佇列裡的一則：一篇精選、文章的一節，或日報的一條。
 struct SpeechItem: Identifiable, Hashable {
     var id: String
     var title: String
@@ -11,8 +11,14 @@ struct SpeechItem: Identifiable, Hashable {
     var itemID: String?
 }
 
-/// 把畫面上的內容排成播報佇列（純資料轉換，不碰語音引擎）。
+/// 把畫面上的內容排成要唸的佇列（純資料轉換，不碰語音引擎）。
 enum SpeechQueue {
+    /// 整份唸完大約幾分鐘：標準語速一分鐘約 260 個字，至少 1 分鐘。
+    static func minutes(_ items: [SpeechItem]) -> Int {
+        let characters = items.reduce(0) { $0 + $1.chunks.reduce(0) { $0 + $1.count } }
+        return max(1, Int((Double(characters) / 260).rounded()))
+    }
+
     // MARK: 精選
 
     /// 精選卡片：標題、摘要、推薦理由，一張卡片一則。
@@ -85,7 +91,7 @@ enum SpeechQueue {
         let lead = leadStoryOf(report)
         let prefix = "\(report.kind)-\(report.key)"
 
-        var opening = ["日耕 AI 熱點\(kind.name)，\(reportPeriodText(kind: kind, key: report.key))。"]
+        var opening = ["\(AppCopy.spokenName)\(kind.name)，\(reportPeriodText(kind: kind, key: report.key))。"]
         let headline = report.lead?.title ?? lead?.title
         if let headline { opening.append("頭條：\(SpeechText.sentence(headline))") }
         if let p = report.lead?.leadParagraph, !p.isEmpty { opening.append(p) }
@@ -119,7 +125,7 @@ enum SpeechQueue {
         }
 
         if !out.isEmpty {
-            out[out.count - 1].chunks.append("以上是這一期的\(kind.name)，每一條的原文連結都在日耕 App 裡。")
+            out[out.count - 1].chunks.append("以上是這一期的\(kind.name)，每一條的原文連結都在 App 裡。")
         }
         return out.filter { !$0.chunks.isEmpty }
     }

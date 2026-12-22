@@ -198,6 +198,13 @@ enum AppConfig {
         return "AIHot-iOS/\(v) (\(b))"
     }
 
+    /// 「1.2.0 (11)」。
+    static var versionText: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        return "\(v) (\(b))"
+    }
+
     static func webURL(forItem id: String) -> URL { apiBaseURL.appendingPathComponent("items/\(id)") }
     static func webURL(forStory publicId: String) -> URL { apiBaseURL.appendingPathComponent("story/\(publicId)") }
     static func webURL(forDaily key: String) -> URL { apiBaseURL.appendingPathComponent("daily/\(key)") }

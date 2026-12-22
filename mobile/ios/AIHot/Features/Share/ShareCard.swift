@@ -45,6 +45,7 @@ struct ShareCardContent: Identifiable {
 struct ShareCardView: View {
     let content: ShareCardContent
     let palette: AppTheme.Palette
+    let style: ThemeStyle
     let qr: UIImage?
 
     var body: some View {
@@ -54,7 +55,7 @@ struct ShareCardView: View {
                 HStack(alignment: .center) {
                     HStack(spacing: 8) {
                         Rectangle().fill(palette.accent).frame(width: 16, height: 2)
-                        Text("日耕 AI 熱點").font(.system(size: 12, weight: .bold)).tracking(3).foregroundStyle(palette.accent)
+                        Text(AppCopy.siteName).font(.system(size: 12, weight: .bold)).tracking(3).foregroundStyle(palette.accent)
                     }
                     Spacer(minLength: 8)
                     Text(content.dateText).font(.system(size: 11.5, weight: .medium)).foregroundStyle(palette.text4)
@@ -99,6 +100,9 @@ struct ShareCardView: View {
         .background {
             ZStack {
                 palette.surface
+                if style.backdrop == .grid {
+                    GridLines(spacing: 20).stroke(palette.accent.opacity(0.09), lineWidth: 0.5)
+                }
                 RadialGradient(colors: [palette.accent.opacity(0.13), palette.accent.opacity(0)],
                                center: .topTrailing, startRadius: 0, endRadius: 320)
             }
@@ -136,9 +140,9 @@ struct ShareCardView: View {
 enum ShareCardRenderer {
     /// 把圖卡畫成圖（1080px 寬）。
     @MainActor
-    static func image(_ content: ShareCardContent, palette: AppTheme.Palette) -> UIImage? {
+    static func image(_ content: ShareCardContent, palette: AppTheme.Palette, style: ThemeStyle) -> UIImage? {
         let qr = qrCode(content.url.absoluteString)
-        let renderer = ImageRenderer(content: ShareCardView(content: content, palette: palette, qr: qr))
+        let renderer = ImageRenderer(content: ShareCardView(content: content, palette: palette, style: style, qr: qr))
         renderer.scale = 3
         renderer.isOpaque = true
         return renderer.uiImage
@@ -171,6 +175,7 @@ struct ShareCardImage: Transferable {
 /// 分享圖卡頁：先看到成品，再決定分享圖卡或只分享連結。
 struct ShareCardSheet: View {
     @Environment(\.palette) private var palette
+    @Environment(\.themeStyle) private var style
     @Environment(\.dismiss) private var dismiss
     let content: ShareCardContent
     @State private var image: UIImage?
@@ -205,8 +210,9 @@ struct ShareCardSheet: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() } }
             }
         }
+        .sheetChrome()
         .task {
-            image = await MainActor.run { ShareCardRenderer.image(content, palette: palette) }
+            image = await MainActor.run { ShareCardRenderer.image(content, palette: palette, style: style) }
         }
     }
 
@@ -221,7 +227,7 @@ struct ShareCardSheet: View {
                         .frame(maxWidth: .infinity).frame(height: 50)
                         .background(palette.accent, in: Capsule())
                 }
-                .buttonStyle(CardPressStyle())
+                .buttonStyle(PressableStyle())
             }
             ShareLink(item: content.url) {
                 Text("只分享連結")
@@ -231,7 +237,7 @@ struct ShareCardSheet: View {
                     .background(palette.surface, in: Capsule())
                     .overlay(Capsule().strokeBorder(palette.lineStrong, lineWidth: 1))
             }
-            .buttonStyle(CardPressStyle())
+            .buttonStyle(PressableStyle())
         }
         .padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
         .background(palette.background)

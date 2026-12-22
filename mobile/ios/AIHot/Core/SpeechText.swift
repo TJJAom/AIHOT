@@ -20,6 +20,12 @@ enum SpeechText {
         return "。！？；：.!?;:…」』”）)".contains(last) ? text : text + "。"
     }
 
+    /// Siri 唸的清單：「第一則，…。第二則，…。」最多五則。
+    static func list(opening: String, titles: [String]) -> String {
+        let ordinals = ["第一則", "第二則", "第三則", "第四則", "第五則"]
+        return opening + zip(ordinals, titles).map { "\($0)，\($1)。" }.joined()
+    }
+
     /// 依句號、問號、驚嘆號、分號切句（引號、括號跟著前一句）。
     static func sentences(_ text: String) -> [String] {
         let enders: Set<Character> = ["。", "！", "？", "；", "!", "?", ";"]

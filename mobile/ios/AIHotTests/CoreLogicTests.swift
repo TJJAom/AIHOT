@@ -1,7 +1,7 @@
 import XCTest
 @testable import AIHot
 
-/// 1.1.0 新增的純邏輯：日期加減、閱讀足跡、顏色運算、播報文字與佇列、深連結。
+/// 純邏輯：日期加減、閱讀足跡、顏色運算、播報文字與佇列、深連結。
 final class CoreLogicTests: XCTestCase {
     private func fixture(_ name: String) throws -> Data {
         let bundle = Bundle(for: Self.self)
@@ -52,6 +52,15 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(kept, ["2026-12-22": 1, "2026-08-25": 2])
         let top = ReadingMath.topCategories(["paper": 2, "industry": 5, "tip": 2, "opinion": 0], limit: 3)
         XCTAssertEqual(top.map(\.key), ["industry", "paper", "tip"])
+    }
+
+    func testReadingMinutesCountWhatIsActuallyRead() {
+        XCTAssertEqual(ReadingMath.minutes(characters: 0), 1)
+        XCTAssertEqual(ReadingMath.minutes(characters: 900), 2)
+        let html = "<h2>小標</h2><p>十個字的一段內文字</p><ul><li>甲乙</li><li>丙丁</li></ul><pre><code>abcdefgh</code></pre>"
+        let blocks = HTMLBlockParser.parse(html, baseURL: URL(string: "https://aihot.dayacre.com")!)
+        // 小標 2、段落 9、清單 4；程式碼 8 個字只算一半。
+        XCTAssertEqual(blocks.reduce(0) { $0 + $1.characterCount }, 19)
     }
 
     // MARK: 顏色
@@ -141,6 +150,8 @@ final class CoreLogicTests: XCTestCase {
             XCTAssertEqual(queue.filter { $0.title == story.title && $0.subtitle.contains(story.sourceName) }.count, 1, story.title)
         }
         XCTAssertTrue(queue.last!.chunks.last!.contains("以上是這一期的日報"))
+        XCTAssertGreaterThan(SpeechQueue.minutes(queue), 1)
+        XCTAssertEqual(SpeechQueue.minutes([]), 1)
     }
 
     func testFeaturedQueueFromTimeline() throws {
@@ -165,5 +176,17 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(DeepLink(shortcutType: "com.dayacre.aihot.search"), .search)
         XCTAssertEqual(DeepLink(shortcutType: "com.dayacre.aihot.favorites"), .favorites)
         XCTAssertNil(DeepLink(shortcutType: "com.dayacre.aihot.other"))
+        // 自己產生的網址要能讀回來（桌面小工具用）。
+        for link in [DeepLink.item(id: "abc"), .story(publicId: "s1"), .daily(key: "2026-12-22"), .latestDaily, .hot, .search, .favorites] {
+            XCTAssertEqual(link.url.flatMap { DeepLink(url: $0) }, link)
+        }
+    }
+
+    // MARK: Siri
+
+    func testSpokenListNumbersEachTitle() {
+        XCTAssertEqual(SpeechText.list(opening: "今天的精選，", titles: ["甲", "乙"]), "今天的精選，第一則，甲。第二則，乙。")
+        XCTAssertEqual(SpeechText.list(opening: "開場，", titles: []), "開場，")
+        XCTAssertFalse(SpeechText.list(opening: "", titles: ["1", "2", "3", "4", "5", "6"]).contains("6"))
     }
 }
