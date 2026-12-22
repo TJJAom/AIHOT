@@ -44,7 +44,7 @@ struct DeckView: View {
             .onChange(of: index) { _, new in syncSpeech(to: new) }
             .onChange(of: speech.currentID) { _, id in follow(id) }
             #if DEBUG
-            .onAppear { index = min(DebugScreen.index, cards.count) }
+            .onAppear { if index == 0 { index = min(DebugScreen.index, cards.count) } }
             #endif
             .appDestinations()
         }

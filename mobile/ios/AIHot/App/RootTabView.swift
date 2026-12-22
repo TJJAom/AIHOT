@@ -52,15 +52,18 @@ enum Tab: String, CaseIterable {
     case featured, all, daily, topics, me
 }
 
-/// 分頁之間的小訊號：再點一次目前的分頁要捲回頂端；主畫面捷徑「搜尋」要把游標放進搜尋框。
+/// 分頁之間的小訊號：再點一次目前的分頁要捲回頂端；主畫面捷徑「搜尋」要把游標放進搜尋框；
+/// 從通知或捷徑打開一頁時，蓋在上面的速覽和播放清單要先收起來，不然新頁面開在底下看不到。
 @Observable
 final class TabSignals {
     private(set) var tops: [Tab: Int] = [:]
     private(set) var searchFocus = 0
+    private(set) var linkOpens = 0
 
     func count(_ tab: Tab) -> Int { tops[tab] ?? 0 }
     func scrollToTop(_ tab: Tab) { tops[tab, default: 0] += 1 }
     func focusSearch() { searchFocus += 1 }
+    func linkOpened() { linkOpens += 1 }
 }
 
 struct RootTabView: View {
@@ -179,6 +182,8 @@ struct RootTabView: View {
     }
 
     private func open(_ link: DeepLink) {
+        showWhatsNew = false
+        signals.linkOpened()
         switch link {
         case let .item(id):
             tab = .featured; featuredPath.append(Route.item(id: id))

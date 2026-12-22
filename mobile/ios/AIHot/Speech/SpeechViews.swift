@@ -78,6 +78,7 @@ private struct MiniPlayerProgress: View {
 /// 掛在每個分頁的 NavigationStack 外：播報中把迷你播放列放在分頁列上方，推進去的頁面也看得到。
 struct MiniPlayerInset: ViewModifier {
     @Environment(SpeechPlayer.self) private var speech
+    @Environment(TabSignals.self) private var signals
     @State private var showQueue = false
 
     func body(content: Content) -> some View {
@@ -86,6 +87,7 @@ struct MiniPlayerInset: ViewModifier {
                 MiniPlayerBar { showQueue = true }
             }
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: speech.isActive)
+            .onChange(of: signals.linkOpens) { _, _ in showQueue = false }
             .sheet(isPresented: $showQueue) {
                 NowPlayingSheet()
                     .presentationDetents([.medium, .large])

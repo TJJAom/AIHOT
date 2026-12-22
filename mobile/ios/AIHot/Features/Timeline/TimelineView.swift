@@ -187,6 +187,7 @@ struct TimelineView: View {
             .disabled(visible.isEmpty)
             .opacity(visible.isEmpty ? 0.4 : 1)
         }
+        .onChange(of: signals.linkOpens) { _, _ in showDeck = false }
         .fullScreenCover(isPresented: $showDeck) {
             DeckView(cards: deckCards)
         }

@@ -234,12 +234,16 @@ final class SpeechPlayer: NSObject, AVSpeechSynthesizerDelegate {
         }
     }
 
-    /// 台灣中文語音裡品質最好的一個（使用者在系統設定下載了優化語音就會用到）。
+    /// 使用者在系統設定下載過「優化」或「高品質」的台灣中文語音就用最好的那個，沒有就用系統預設的語音（美佳）。
+    /// 不能只比品質：系統另外附的 Eloquence 合成音（Eddy、Flo…）也標成 zh-TW、品質同樣是標準，聽起來像機器人。
     private func bestVoice() -> AVSpeechSynthesisVoice? {
         if let voice { return voice }
-        let candidates = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "zh-TW" }
-        let best = candidates.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "zh-TW")
+        let downloaded = AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language == "zh-TW" && $0.quality != .default }
+            .max { $0.quality.rawValue < $1.quality.rawValue }
+        let best = downloaded ?? AVSpeechSynthesisVoice(language: "zh-TW")
         voice = best
+        debugLog("voice \(best?.identifier ?? "none") quality \(best?.quality.rawValue ?? 0)")
         return best
     }
 
