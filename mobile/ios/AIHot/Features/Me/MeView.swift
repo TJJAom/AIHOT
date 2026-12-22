@@ -17,24 +17,17 @@ struct MeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     ReadingStatsCard().id("me-top")
-                    favoritesSection.id("me-favorites")
-                    appearanceSection.id("me-appearance")
-                    speechSection.id("me-speech")
+                    favoritesSection
+                    appearanceSection
+                    speechSection
                     notificationSection
-                    aboutSection.id("me-about")
+                    aboutSection
                 }
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
             }
             .onChange(of: signals.count(.me)) { _, _ in
                 withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("me-top", anchor: .top) }
             }
-            #if DEBUG
-            .task {
-                guard let anchor = DebugScreen.anchor else { return }
-                try? await Task.sleep(for: .milliseconds(400))
-                proxy.scrollTo(anchor, anchor: .top)
-            }
-            #endif
         }
         .themedBackground()
         .rootChrome("我的")
@@ -254,7 +247,7 @@ struct ReadingStatsCard: View {
             }
 
             HStack(alignment: .top, spacing: 0) {
-                stat("\(readStore.streak)", unit: "天", label: "連續閱讀")
+                stat("\(days.last?.count ?? 0)", unit: "篇", label: "今天")
                 Rectangle().fill(palette.line).frame(width: 1, height: 38)
                 stat("\(readStore.weekCount)", unit: "篇", label: "最近七天").padding(.leading, 16)
                 Rectangle().fill(palette.line).frame(width: 1, height: 38)

@@ -22,7 +22,7 @@ struct ShareCardContent: Identifiable {
 
     static func item(_ item: SiteItemDetail) -> ShareCardContent {
         let day = DateText.dayKey(item.publishedAt ?? item.timelineAt)
-        return ShareCardContent(kicker: "AI 導讀", dateText: "\(DateText.monthDay(day)) \(DateText.weekdayShort(day))",
+        return ShareCardContent(kicker: "AI 導讀", dateText: "\(DateText.monthDay(day)) \(DateText.weekday(day))",
                                 title: item.title, summary: item.summary, points: [], source: item.source.name,
                                 score: item.score, url: AppConfig.webURL(forItem: item.id))
     }
@@ -191,7 +191,7 @@ struct ShareCardSheet: View {
                         }
                     }
                     .padding(.horizontal, 8)
-                    Text("圖卡的配色跟著你現在的主題。換一個主題再出一張，就是另一種風格。")
+                    Text("圖卡配色跟著目前的主題，換主題就換一種風格。")
                         .font(AppFont.ui(12.5)).lineSpacing(4).foregroundStyle(palette.text4)
                         .multilineTextAlignment(.center)
                 }

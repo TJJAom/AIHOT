@@ -29,13 +29,23 @@ struct DeckView: View {
                     DeckEndPage(count: cards.count) { dismiss() }.tag(cards.count)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                if let card { bottomBar(card) }
+                // 最後一頁沒有對應的文章，按鈕隱藏但保留高度：翻過去時中間的卡片才不會忽然變高。
+                if let shown = card ?? cards.last {
+                    bottomBar(shown)
+                        .opacity(card == nil ? 0 : 1)
+                        .animation(.easeOut(duration: 0.2), value: card == nil)
+                        .allowsHitTesting(card != nil)
+                        .accessibilityHidden(card == nil)
+                }
             }
             .background(DeckBackdrop().ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .sensoryFeedback(.selection, trigger: index)
             .onChange(of: index) { _, new in syncSpeech(to: new) }
             .onChange(of: speech.currentID) { _, id in follow(id) }
+            #if DEBUG
+            .onAppear { index = min(DebugScreen.index, cards.count) }
+            #endif
             .appDestinations()
         }
     }
@@ -145,8 +155,8 @@ private struct DeckPage: View {
                 content
                     .padding(22)
                     .frame(maxWidth: .infinity, minHeight: max(0, geo.size.height - 24), alignment: .topLeading)
-                    .cardSurface(palette, radius: 22)
-                    .shadow(color: .black.opacity(0.08), radius: 14, y: 6)
+                    .background { RaisedCard(fill: palette.surface, radius: 22, shadow: .black.opacity(0.08), blur: 14, y: 6) }
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
                     .padding(.horizontal, 14).padding(.vertical, 12)
             }
             .scrollIndicators(.hidden)
@@ -156,6 +166,9 @@ private struct DeckPage: View {
 
     private var content: some View {
         let item = card.item
+        let reason = item.reason ?? ""
+        // 不是每一則都有推薦理由；沒有的卡片字大一點，下半張才不會空著。
+        let roomy = reason.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 10) {
@@ -181,23 +194,17 @@ private struct DeckPage: View {
             .padding(.top, 16)
 
             Text(item.title)
-                .font(.system(size: 27, weight: .black)).lineSpacing(6).tracking(-0.3)
+                .font(.system(size: roomy ? 29 : 27, weight: .black)).lineSpacing(6).tracking(-0.3)
                 .foregroundStyle(palette.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14)
 
             if let summary = item.summary, !summary.isEmpty {
                 Text(summary)
-                    .font(AppFont.ui(16.5)).lineSpacing(9)
+                    .font(AppFont.ui(roomy ? 18 : 16.5)).lineSpacing(roomy ? 10 : 9)
                     .foregroundStyle(palette.text2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)
-            }
-
-            if !item.tags.isEmpty {
-                Text(item.tags.prefix(4).map { "#\($0)" }.joined(separator: "  "))
-                    .font(AppFont.ui(12.5)).foregroundStyle(palette.text4).lineLimit(1)
-                    .padding(.top, 14)
             }
 
             if let group = card.group, group.additionalSourceCount > 0 || group.reportCount > 1 {
@@ -208,7 +215,9 @@ private struct DeckPage: View {
 
             Spacer(minLength: 20)
 
-            if let reason = item.reason, !reason.isEmpty {
+            if roomy {
+                Rectangle().fill(palette.line).frame(height: 1)
+            } else {
                 VStack(alignment: .leading, spacing: 8) {
                     Kicker(text: "推薦理由")
                     Text(reason)
@@ -219,6 +228,12 @@ private struct DeckPage: View {
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+            if !item.tags.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(item.tags.prefix(5), id: \.self) { Badge(text: "#\($0)") }
+                }
+                .padding(.top, 14)
             }
         }
     }

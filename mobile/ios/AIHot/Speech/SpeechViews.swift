@@ -38,10 +38,9 @@ struct MiniPlayerBar: View {
             }
             .padding(.leading, 10).padding(.trailing, 4)
             .frame(height: 54)
-            .background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background { RaisedCard(fill: palette.surface, radius: 16, shadow: .black.opacity(0.14), blur: 10, y: 3) }
             .overlay(alignment: .bottom) { MiniPlayerProgress().padding(.horizontal, 18) }
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.lineStrong, lineWidth: 1))
-            .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
             .padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
@@ -167,7 +166,9 @@ struct NowPlayingSheet: View {
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
-        .overlay(alignment: .bottom) { Rectangle().fill(palette.lineSoft).frame(height: 1).padding(.leading, 38) }
+        .overlay(alignment: .bottom) {
+            if i < speech.queue.count - 1 { Rectangle().fill(palette.lineSoft).frame(height: 1).padding(.leading, 38) }
+        }
     }
 }
 

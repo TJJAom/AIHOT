@@ -1,5 +1,6 @@
 #if DEBUG
 import SwiftUI
+import UIKit
 
 /// 只在 Debug 建置存在（Release 整個檔案不編進去）：用啟動參數直接開到指定畫面、塞示範資料，
 /// 方便沒有模擬器視窗、點不了畫面時截圖驗收。
@@ -8,7 +9,8 @@ import SwiftUI
 ///         -debug.screen themes -theme.id aurora -debug.seed YES -debug.speech YES
 ///
 /// - `-debug.screen <名稱>`：見下面的 case（item／story／topic 可用 `-debug.id` 指定；不給就取目前站上的第一筆）。
-/// - `-debug.anchor <id>`：主題頁與「我的」開啟後直接捲到某一段。
+/// - `-debug.scroll <點數>`：等資料載入後（約 6 秒）把頁面往下捲這麼多點，截長頁面的下半段；超過底部就停在底部。
+/// - `-debug.index <n>`：速覽（deck）從第幾張開始，0 是第一張。
 /// - `-theme.id <主題 id>`：UserDefaults 的啟動參數會蓋過已存的設定，可直接指定主題。
 /// - `-debug.seed YES`：塞示範的閱讀足跡與收藏（收藏取精選前四則，需要網路）。
 /// - `-debug.speech YES`：載入一份暫停中的示範播報佇列，任何畫面都看得到迷你播放列。
@@ -30,9 +32,30 @@ enum DebugScreen: String, Identifiable {
     static var wantsSeed: Bool { UserDefaults.standard.bool(forKey: "debug.seed") }
     static var wantsSpeech: Bool { UserDefaults.standard.bool(forKey: "debug.speech") || requested == .nowPlaying }
     static var wantsSpeak: Bool { UserDefaults.standard.bool(forKey: "debug.speak") }
-    /// `-debug.anchor <id>`：長頁面開啟後直接捲到某一段（主題頁：group-system／group-light／group-dark；
-    /// 「我的」：me-favorites／me-appearance／me-speech／me-about）。
-    static var anchor: String? { UserDefaults.standard.string(forKey: "debug.anchor") }
+    static var index: Int { UserDefaults.standard.integer(forKey: "debug.index") }
+
+    /// `-debug.scroll`：頁面本體就是畫面上最大的那個可以直向捲動的區域，把它往下捲。
+    @MainActor
+    static func applyScroll() async {
+        let distance = UserDefaults.standard.double(forKey: "debug.scroll")
+        guard distance > 0 else { return }
+        try? await Task.sleep(for: .seconds(6))
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) else { return }
+        let page = visibleScrollViews(in: window)
+            .filter { $0.contentSize.height > $0.bounds.height }
+            .max { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+        guard let page else { return }
+        let end = max(0, page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height)
+        page.setContentOffset(CGPoint(x: 0, y: min(CGFloat(distance), end)), animated: false)
+    }
+
+    @MainActor
+    private static func visibleScrollViews(in view: UIView) -> [UIScrollView] {
+        if view.isHidden || view.alpha == 0 { return [] }
+        let own = (view as? UIScrollView).map { [$0] } ?? []
+        return own + view.subviews.flatMap { visibleScrollViews(in: $0) }
+    }
 
     /// 以 sheet 呈現的畫面。
     @ViewBuilder
@@ -45,7 +68,7 @@ enum DebugScreen: String, Identifiable {
     }
 
     static let sampleItemCard = ShareCardContent(
-        kicker: "AI 導讀", dateText: "12月22日 週二",
+        kicker: "AI 導讀", dateText: "12月22日 星期二",
         title: "OpenAI 宣布新一代推理模型，長時間自主工作能力大幅提升",
         summary: "新模型能連續處理數小時的多步驟任務，並在過程中自行檢查結果。官方同時公布了價格與開放時程，企業用戶本週起可以申請試用。",
         points: [], source: "OpenAI News", score: 88,

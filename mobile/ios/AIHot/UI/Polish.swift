@@ -22,6 +22,20 @@ extension View {
     }
 }
 
+/// 帶陰影的卡片底，當背景用。陰影畫在底色形狀上；直接對整張卡片加 `.shadow`，卡片裡每一行字也會各自出現影子。
+struct RaisedCard: View {
+    let fill: Color
+    var radius: CGFloat = 12
+    let shadow: Color
+    let blur: CGFloat
+    var y: CGFloat = 0
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill)
+            .shadow(color: shadow, radius: blur, y: y)
+    }
+}
+
 // MARK: 長按選單
 
 /// 長按列表卡片的選單：收藏、標為已讀／未讀、播報這一則、分享連結。

@@ -149,6 +149,7 @@ struct RootTabView: View {
         }
         if let screen = DebugScreen.requested {
             await openDebugScreen(screen)
+            await DebugScreen.applyScroll()
             return
         }
         if DebugScreen.wantsSeed || DebugScreen.wantsSpeech || DebugScreen.wantsSpeak { return }

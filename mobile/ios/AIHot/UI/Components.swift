@@ -119,9 +119,11 @@ struct ToggleChip: View {
     }
 }
 
-/// 一組互斥的藥丸分頁（網頁版 PillTabs）：灰底槽，選中者白底。
+/// 一組互斥的藥丸分頁（網頁版 PillTabs）：灰底槽，選中者白底；深色主題改用一層淡亮色，選中的永遠比槽亮。
 struct PillTabs<Key: Hashable>: View {
     @Environment(\.palette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var cells
     let items: [(key: Key, label: String)]
     @Binding var selected: Key
     var fill = false
@@ -140,10 +142,19 @@ struct PillTabs<Key: Hashable>: View {
                         .padding(.horizontal, 14)
                         .frame(maxWidth: fill ? .infinity : nil)
                         .frame(height: size - 6)
-                        .background(on ? palette.surface : .clear, in: Capsule())
-                        .shadow(color: on ? .black.opacity(0.06) : .clear, radius: 2, y: 1)
+                        .matchedGeometryEffect(id: item.key, in: cells)
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .background {
+            // 選中的底色整列只有一個，跟著選中那一格的位置滑過去；放在整列後面，經過時不會蓋住別格的字。
+            if items.contains(where: { $0.key == selected }) {
+                Capsule().fill(colorScheme == .dark ? palette.text.opacity(0.16) : palette.surface)
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.06), radius: 2, y: 1)
+                    .matchedGeometryEffect(id: selected, in: cells, isSource: false)
             }
         }
         .padding(3)
@@ -198,33 +209,36 @@ struct DayHeader<Aside: View>: View {
     var body: some View {
         let today = DateText.todayKey
         HStack(spacing: 8) {
-            Button {
-                onToggle?()
-            } label: {
-                HStack(spacing: 8) {
-                    Text(day == today ? "今天" : DateText.monthDay(day, today: today))
-                        .font(AppFont.ui(17, .bold)).foregroundStyle(palette.text)
-                    if onToggle != nil {
-                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(palette.text4)
-                            .rotationEffect(.degrees(collapsed ? -90 : 0))
-                    }
-                    HStack(spacing: 0) {
-                        if day == today { Text(DateText.monthDay(day, today: today) + " ") }
-                        Text(DateText.weekdayShort(day))
-                        if let count { Text(" · \(count) 條") }
-                    }
-                    .font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
-                }
+            // 不能收合時只放文字：停用的按鈕會被系統淡化，看起來像失效。
+            if let onToggle {
+                Button(action: onToggle) { label(today) }.buttonStyle(.plain)
+            } else {
+                label(today)
             }
-            .buttonStyle(.plain)
-            .disabled(onToggle == nil)
             Spacer(minLength: 0)
             aside()
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
         .background(palette.daybar)
+    }
+
+    private func label(_ today: String) -> some View {
+        HStack(spacing: 8) {
+            Text(day == today ? "今天" : DateText.monthDay(day, today: today))
+                .font(AppFont.ui(17, .bold)).foregroundStyle(palette.text)
+            if onToggle != nil {
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.text4)
+                    .rotationEffect(.degrees(collapsed ? -90 : 0))
+            }
+            HStack(spacing: 0) {
+                if day == today { Text(DateText.monthDay(day, today: today) + " ") }
+                Text(DateText.weekdayShort(day))
+                if let count { Text(" · \(count) 條") }
+            }
+            .font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+        }
     }
 }
 
@@ -361,9 +375,8 @@ struct FeedCard: View {
             }
         }
         .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 14)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background { RaisedCard(fill: palette.surface, shadow: .black.opacity(0.025), blur: 1, y: 1) }
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.025), radius: 1, y: 1)
     }
 }
 

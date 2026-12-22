@@ -120,31 +120,30 @@ struct ReportRecentChips: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Array(recent)) { e in
-                        let on = e.key == current
-                        NavigationLink(value: Route.report(kind: kind.rawValue, key: e.key)) {
-                            Text(chipLabel(e.key))
-                                .font(AppFont.ui(13, on ? .semibold : .regular))
-                                .foregroundStyle(on ? palette.background : palette.text2)
-                                .padding(.horizontal, 16).frame(height: 36)
-                                .background(on ? palette.text : palette.surface, in: Capsule())
-                                .overlay(Capsule().strokeBorder(on ? palette.text : palette.lineStrong, lineWidth: 1))
+                        // 目前這一期只放文字：停用的連結會被系統淡化，看起來像失效。
+                        if e.key == current {
+                            chip(chipLabel(e.key), on: true).accessibilityAddTraits(.isSelected)
+                        } else {
+                            NavigationLink(value: Route.report(kind: kind.rawValue, key: e.key)) { chip(chipLabel(e.key)) }
+                                .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(on)
                     }
                     if index.count > 3 {
-                        NavigationLink(value: Route.dailyArchive) {
-                            Text("更早").font(AppFont.ui(13)).foregroundStyle(palette.text2)
-                                .padding(.horizontal, 16).frame(height: 36)
-                                .background(palette.surface, in: Capsule())
-                                .overlay(Capsule().strokeBorder(palette.lineStrong, lineWidth: 1))
-                        }
-                        .buttonStyle(.plain)
+                        NavigationLink(value: Route.dailyArchive) { chip("更早") }.buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, 16)
             }
         }
+    }
+
+    private func chip(_ text: String, on: Bool = false) -> some View {
+        Text(text)
+            .font(AppFont.ui(13, on ? .semibold : .regular))
+            .foregroundStyle(on ? palette.background : palette.text2)
+            .padding(.horizontal, 16).frame(height: 36)
+            .background(on ? palette.text : palette.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(on ? palette.text : palette.lineStrong, lineWidth: 1))
     }
 
     private func chipLabel(_ key: String) -> String {
@@ -349,6 +348,8 @@ private struct ReportActions: View {
             }
             .buttonStyle(CardPressStyle())
             Spacer(minLength: 0)
+            Text("約 \(report.readingMinutes) 分鐘讀完")
+                .font(AppFont.ui(12)).foregroundStyle(palette.text4).lineLimit(1)
         }
         .padding(.top, 16)
         .sheet(item: $shareCard) { card in ShareCardSheet(content: card) }
@@ -418,17 +419,15 @@ private struct Masthead: View {
             if quiet {
                 Rectangle().fill(palette.lineStrong).frame(height: 1)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 24) {
-                        ForEach(Array(metricItems(report.metrics).enumerated()), id: \.offset) { _, m in
-                            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                                Text("\(m.value)").font(.system(size: 22, weight: .bold)).monospacedDigit().foregroundStyle(palette.text)
-                                Text(m.unit).font(AppFont.ui(12)).foregroundStyle(palette.text4)
-                            }
+                HStack(alignment: .firstTextBaseline, spacing: 24) {
+                    ForEach(Array(metricItems(report.metrics).enumerated()), id: \.offset) { _, m in
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text("\(m.value)").font(.system(size: 22, weight: .bold)).monospacedDigit().foregroundStyle(palette.text)
+                            Text(m.unit).font(AppFont.ui(12)).foregroundStyle(palette.text4)
                         }
                     }
-                    HStack { Spacer(); Text("約 \(report.readingMinutes) 分鐘讀完").font(AppFont.ui(12)).foregroundStyle(palette.text4) }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12)
                 .overlay(alignment: .top) { Rectangle().fill(palette.lineStrong).frame(height: 1) }
                 .overlay(alignment: .bottom) { Rectangle().fill(palette.lineStrong).frame(height: 1) }

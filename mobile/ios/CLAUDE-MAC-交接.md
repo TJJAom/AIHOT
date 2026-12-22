@@ -104,11 +104,13 @@ xcrun simctl launch --terminate-running-process booted com.dayacre.aihot \
 xcrun simctl io booted screenshot themes-aurora.png
 ```
 
-- `-debug.screen <名稱>`：`featured`、`deck`（精選速覽）、`all`、`search`、`daily`、`topics`、`me`、`themes`、`favorites`、`notifications`、`hot`、`whatsnew`、`nowplaying`（播放清單）、`shareitem`、`sharereport`（分享圖卡，用內建示範內容）、`item`／`story`／`topic`（另外給 `-debug.id <id>`）。
+- `-debug.screen <名稱>`：`featured`、`deck`（精選速覽）、`all`、`search`、`daily`、`topics`、`me`、`themes`、`favorites`、`notifications`、`hot`、`whatsnew`、`nowplaying`（播放清單）、`shareitem`、`sharereport`（分享圖卡，用內建示範內容）、`item`／`story`／`topic`（可另外給 `-debug.id <id>`，不給就取站上目前第一筆）。
 - `-theme.id <主題 id>`：UserDefaults 的啟動參數會蓋過已存的設定。主題 id 見 `AIHot/Theme/AppTheme.swift`。
 - `-debug.seed YES`：塞示範的閱讀足跡與收藏（收藏取精選前四則，需要網路）。
 - `-debug.speech YES`：載入一份暫停中的示範播報佇列，任何畫面都看得到迷你播放列（不會出聲）。
 - `-debug.speak YES`：真的把示範佇列唸一遍（會出聲），每一小段在標準輸出印一行 `[speech] …`，唸完印 `[speech] finished all`；搭配 `xcrun simctl launch --console-pty` 看輸出，用來確認語音引擎在跑。
+- `-debug.scroll <點數>`：等資料載入後（約 6 秒）把頁面往下捲這麼多點，用來截長頁面的下半段；截圖要等 9 秒以上。
+- `-debug.index <n>`：速覽（`deck`）從第幾張開始，0 是第一張。
 - `-push.asked YES`：不跳通知授權的系統視窗。
 - 深色外觀：`xcrun simctl ui booted appearance dark`。
 

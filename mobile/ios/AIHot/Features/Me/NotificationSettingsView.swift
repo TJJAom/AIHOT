@@ -127,7 +127,7 @@ struct QuietHoursBar: View {
                     let w = geo.size.width
                     let x = { (m: Int) in w * CGFloat(m) / CGFloat(Self.day) }
                     ZStack(alignment: .leading) {
-                        Capsule().fill(palette.sunk)
+                        Capsule().fill(palette.sunk).overlay(Capsule().strokeBorder(palette.lineStrong, lineWidth: 1))
                         ForEach(Array(Self.segments(start, end).enumerated()), id: \.offset) { _, seg in
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(palette.accent.opacity(0.85))
