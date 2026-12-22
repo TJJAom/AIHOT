@@ -89,9 +89,16 @@ final class TimelineViewModel {
 struct TimelineView: View {
     @Environment(\.palette) private var palette
     @Environment(ReadStore.self) private var readStore
+    @Environment(SpeechPlayer.self) private var speech
+    @Environment(TabSignals.self) private var signals
     @State private var model = TimelineViewModel()
+    /// 速覽開啟當下的卡片快照。
+    @State private var deckCards: [TimelineCard] = []
+    @State private var showDeck = false
 
+    private static let speechSource = "featured"
     private var unreadOnly: Bool { readStore.unreadOnly }
+    private var speakingHere: Bool { speech.isActive && speech.source == Self.speechSource }
 
     /// 只看未讀：卡片本身未讀，或同事件分組裡仍有未讀成員。
     private func unreadVisible(_ card: TimelineCard) -> Bool {
@@ -104,66 +111,91 @@ struct TimelineView: View {
 
     var body: some View {
         let days = days
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                CategoryTabs(selected: $model.filter)
-                    .padding(.top, 4).padding(.bottom, 12)
-                    .onChange(of: model.filter) { _, _ in Task { await model.reload() } }
+        let visible = days.flatMap(\.entries)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    CategoryTabs(selected: $model.filter)
+                        .padding(.top, 4).padding(.bottom, 12)
+                        .id("feed-top")
+                        .onChange(of: model.filter) { _, _ in Task { await model.reload() } }
 
-                if !model.hot.isEmpty {
-                    HotTopicsPanel(entries: model.hot).padding(.horizontal, 16).padding(.bottom, 16)
-                }
-
-                if case let .failed(error) = model.state {
-                    ErrorStateView(error: error) { await model.reload() }
-                } else if model.cards.isEmpty, model.state.value == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 48)
-                } else if days.isEmpty {
-                    HStack { Spacer(); unreadToggle }.padding(.horizontal, 16).padding(.bottom, 12)
-                    if unreadOnly {
-                        EmptyStateView(icon: "checkmark.circle", title: model.nextCursor != nil ? "這批精選都讀過了" : "沒有未讀的精選內容",
-                                       detail: model.nextCursor != nil ? "點下方按鈕，繼續找更早的未讀精選。" : "關掉「只看未讀」可以看到全部內容。")
-                    } else {
-                        EmptyStateView(icon: "tray", title: "這個篩選下還沒有精選內容", detail: "換個類別看看，或者去全部動態裡找找。")
+                    if !model.hot.isEmpty {
+                        HotTopicsPanel(entries: model.hot).padding(.horizontal, 16).padding(.bottom, 16)
                     }
-                } else {
-                    ForEach(Array(days.enumerated()), id: \.element.day) { dayIndex, group in
-                        let collapsed = model.collapsed.contains(group.day)
-                        let count = unreadOnly ? group.entries.count : (model.dayCounts[group.day] ?? group.entries.count)
-                        Section {
-                            if !collapsed {
-                                ForEach(Array(group.entries.enumerated()), id: \.element.key) { i, card in
-                                    TimelineSlot(at: card.anchorAt, isFirst: i == 0, isLast: i == group.entries.count - 1) {
-                                        NavigationLink(value: Route.item(id: card.item.id)) {
-                                            FeedCard(item: card.item, group: card.group, showReason: true, forceUnread: unreadOnly && unreadVisible(card))
+
+                    if case let .failed(error) = model.state {
+                        ErrorStateView(error: error) { await model.reload() }
+                    } else if model.cards.isEmpty, model.state.value == nil {
+                        SkeletonFeed().padding(.top, 8)
+                    } else if days.isEmpty {
+                        HStack { Spacer(); unreadToggle }.padding(.horizontal, 16).padding(.bottom, 12)
+                        if unreadOnly {
+                            EmptyStateView(icon: "checkmark.circle", title: model.nextCursor != nil ? "這批精選都讀過了" : "沒有未讀的精選內容",
+                                           detail: model.nextCursor != nil ? "點下方按鈕，繼續找更早的未讀精選。" : "關掉「只看未讀」可以看到全部內容。")
+                        } else {
+                            EmptyStateView(icon: "tray", title: "這個篩選下還沒有精選內容", detail: "換個類別看看，或者去全部動態裡找找。")
+                        }
+                    } else {
+                        ForEach(Array(days.enumerated()), id: \.element.day) { dayIndex, group in
+                            let collapsed = model.collapsed.contains(group.day)
+                            let count = unreadOnly ? group.entries.count : (model.dayCounts[group.day] ?? group.entries.count)
+                            Section {
+                                if !collapsed {
+                                    ForEach(Array(group.entries.enumerated()), id: \.element.key) { i, card in
+                                        TimelineSlot(at: card.anchorAt, isFirst: i == 0, isLast: i == group.entries.count - 1) {
+                                            NavigationLink(value: Route.item(id: card.item.id)) {
+                                                FeedCard(item: card.item, group: card.group, showReason: true, forceUnread: unreadOnly && unreadVisible(card))
+                                            }
+                                            .buttonStyle(CardPressStyle())
+                                            .feedContextMenu(card.item)
                                         }
-                                        .buttonStyle(.plain)
+                                        .padding(.horizontal, 16)
+                                        .onAppear {
+                                            if card.key == model.cards.last?.key, model.batches < TimelineViewModel.autoBatches { Task { await model.loadMore() } }
+                                        }
                                     }
-                                    .padding(.horizontal, 16)
-                                    .onAppear {
-                                        if card.key == model.cards.last?.key, model.batches < TimelineViewModel.autoBatches { Task { await model.loadMore() } }
-                                    }
+                                    Color.clear.frame(height: 8)
                                 }
-                                Color.clear.frame(height: 8)
+                            } header: {
+                                DayHeader(day: group.day, count: count, collapsed: collapsed, onToggle: { withAnimation(.easeInOut(duration: 0.2)) { model.toggle(day: group.day) } }) {
+                                    if dayIndex == 0 { unreadToggle }
+                                }
+                                .padding(.bottom, collapsed ? 0 : 12)
                             }
-                        } header: {
-                            DayHeader(day: group.day, count: count, collapsed: collapsed, onToggle: { withAnimation(.easeInOut(duration: 0.2)) { model.toggle(day: group.day) } }) {
-                                if dayIndex == 0 { unreadToggle }
-                            }
-                            .padding(.bottom, collapsed ? 0 : 12)
                         }
                     }
-                }
 
-                FeedEnd(loading: model.isLoadingMore, error: model.loadError, hasMore: model.nextCursor != nil,
-                        manual: model.batches >= TimelineViewModel.autoBatches, empty: days.isEmpty) { await model.loadMore() }
+                    FeedEnd(loading: model.isLoadingMore, error: model.loadError, hasMore: model.nextCursor != nil,
+                            manual: model.batches >= TimelineViewModel.autoBatches, empty: days.isEmpty) { await model.loadMore() }
+                }
+                .padding(.bottom, 24)
             }
-            .padding(.bottom, 24)
+            .pullToRefresh { await model.reload() }
+            .onChange(of: signals.count(.featured)) { _, _ in
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("feed-top", anchor: .top) }
+            }
         }
-        .pullToRefresh { await model.reload() }
         .themedBackground()
-        .rootChrome("精選")
-        .task { if model.cards.isEmpty { await model.reload() } }
+        .rootChrome("精選") {
+            HStack(spacing: 8) {
+                HeaderIconButton(systemName: speakingHere && speech.isPlaying ? "pause.fill" : "headphones",
+                                 label: speakingHere && speech.isPlaying ? "暫停播報" : "播報精選",
+                                 active: speakingHere) { toggleSpeech(visible) }
+                HeaderIconButton(systemName: "rectangle.stack", label: "精選速覽") { openDeck(visible) }
+            }
+            .disabled(visible.isEmpty)
+            .opacity(visible.isEmpty ? 0.4 : 1)
+        }
+        .fullScreenCover(isPresented: $showDeck) {
+            DeckView(cards: deckCards)
+        }
+        .task {
+            if model.cards.isEmpty { await model.reload() }
+            #if DEBUG
+            if DebugScreen.requested == .deck, !showDeck { openDeck(model.cards) }
+            #endif
+        }
         .onChange(of: unreadOnly) { _, on in
             // 開啟篩選後整頁都讀過：自動再翻幾頁，直到有東西可看。
             if on, days.isEmpty, model.nextCursor != nil, model.batches < TimelineViewModel.autoBatches { Task { await model.loadMore() } }
@@ -172,6 +204,20 @@ struct TimelineView: View {
 
     private var unreadToggle: some View {
         ToggleChip(title: "只看未讀", on: Binding(get: { readStore.unreadOnly }, set: { readStore.unreadOnly = $0 }))
+    }
+
+    /// 播報目前列表上的精選：從還沒讀的第一則開始，都讀過就從頭。已經在播這一份時切換暫停與續播。
+    private func toggleSpeech(_ cards: [TimelineCard]) {
+        if speakingHere { speech.toggle(); return }
+        let items = SpeechQueue.featured(cards.map(\.item))
+        let start = items.firstIndex { !readStore.ids.contains($0.id) } ?? 0
+        speech.play(items, title: "精選播報", source: Self.speechSource, startAt: start)
+    }
+
+    private func openDeck(_ cards: [TimelineCard]) {
+        guard !cards.isEmpty else { return }
+        deckCards = cards
+        showDeck = true
     }
 }
 

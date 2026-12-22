@@ -50,7 +50,7 @@ final class FavoritesStore {
     }
 }
 
-/// 已讀記錄（本機，最多 2,000 筆）。
+/// 已讀記錄（本機，最多 2,000 筆）與閱讀足跡（每天讀幾篇、累計、各類別）。
 @Observable
 final class ReadStore {
     private(set) var ids: Set<String> = []
@@ -60,12 +60,25 @@ final class ReadStore {
     /// 「只看未讀」篩選，精選與全部共用、跨啟動保留。
     var unreadOnly: Bool { didSet { UserDefaults.standard.set(unreadOnly, forKey: "read.unreadOnly") } }
 
+    /// 閱讀足跡：台灣日期鍵 → 當天讀的篇數（留 120 天）。這一版才開始記，之前讀過的只算進累計。
+    private(set) var daily: [String: Int] = [:]
+    private(set) var total = 0
+    private(set) var categories: [String: Int] = [:]
+
+    /// 這次啟動中被標回未讀的文章：再點開不重複計入足跡。
+    @ObservationIgnored private var uncounted: Set<String> = []
+
     init() {
-        if let saved = UserDefaults.standard.array(forKey: key) as? [String] { ordered = saved; ids = Set(saved) }
-        unreadOnly = UserDefaults.standard.bool(forKey: "read.unreadOnly")
+        let defaults = UserDefaults.standard
+        if let saved = defaults.array(forKey: key) as? [String] { ordered = saved; ids = Set(saved) }
+        unreadOnly = defaults.bool(forKey: "read.unreadOnly")
+        daily = (defaults.dictionary(forKey: "read.daily") as? [String: Int]) ?? [:]
+        categories = (defaults.dictionary(forKey: "read.categories") as? [String: Int]) ?? [:]
+        total = max(defaults.integer(forKey: "read.total"), ordered.count)
     }
 
-    func markRead(_ id: String) {
+    /// counted=false：只記已讀（長按「標為已讀」），不算進閱讀足跡。
+    func markRead(_ id: String, category: String? = nil, counted: Bool = true) {
         guard !ids.contains(id) else { return }
         ids.insert(id)
         ordered.append(id)
@@ -74,6 +87,41 @@ final class ReadStore {
             dropped.forEach { ids.remove($0) }
             ordered = Array(ordered.suffix(2000))
         }
+        let defaults = UserDefaults.standard
+        defaults.set(ordered, forKey: key)
+        guard counted, !uncounted.contains(id) else { return }
+        let today = DateText.todayKey
+        var days = daily
+        days[today, default: 0] += 1
+        daily = ReadingMath.pruned(days, today: today)
+        total += 1
+        if let category, !category.isEmpty { categories[category, default: 0] += 1 }
+        defaults.set(daily, forKey: "read.daily")
+        defaults.set(total, forKey: "read.total")
+        defaults.set(categories, forKey: "read.categories")
+    }
+
+    /// 長按卡片「標為未讀」：只拿掉已讀記號，足跡不回扣。
+    func markUnread(_ id: String) {
+        guard ids.contains(id) else { return }
+        ids.remove(id)
+        ordered.removeAll { $0 == id }
+        uncounted.insert(id)
         UserDefaults.standard.set(ordered, forKey: key)
     }
+
+    #if DEBUG
+    /// 截圖驗收用：直接換掉足跡資料（不寫進 UserDefaults）。
+    func debugReplace(daily: [String: Int], total: Int, categories: [String: Int]) {
+        self.daily = daily
+        self.total = total
+        self.categories = categories
+    }
+    #endif
+
+    /// 連續閱讀天數。
+    var streak: Int { ReadingMath.streak(daily: daily, today: DateText.todayKey) }
+
+    /// 最近 7 天讀的篇數合計。
+    var weekCount: Int { ReadingMath.lastDays(7, daily: daily, today: DateText.todayKey).reduce(0) { $0 + $1.count } }
 }

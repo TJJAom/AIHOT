@@ -13,8 +13,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "10"
     DEVELOPMENT_TEAM: TB4CYA9PF6
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
@@ -48,7 +48,24 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UIBackgroundModes: [remote-notification]
+        # audio：播報（語音朗讀）在背景與鎖定畫面繼續播放。
+        UIBackgroundModes: [remote-notification, audio]
+        # 分享圖卡時，系統分享面板的「儲存影像」需要這段說明，否則會閃退。
+        NSPhotoLibraryAddUsageDescription: 把分享圖卡存到相簿時，需要加入照片的權限。
+        # 主畫面長按 App 圖示的捷徑；type 的最後一段對應 DeepLink(shortcutType:)。
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: com.dayacre.aihot.daily
+            UIApplicationShortcutItemTitle: 今日日報
+            UIApplicationShortcutItemIconSymbolName: newspaper
+          - UIApplicationShortcutItemType: com.dayacre.aihot.hot
+            UIApplicationShortcutItemTitle: 熱點榜
+            UIApplicationShortcutItemIconSymbolName: flame
+          - UIApplicationShortcutItemType: com.dayacre.aihot.search
+            UIApplicationShortcutItemTitle: 搜尋
+            UIApplicationShortcutItemIconSymbolName: magnifyingglass
+          - UIApplicationShortcutItemType: com.dayacre.aihot.favorites
+            UIApplicationShortcutItemTitle: 收藏
+            UIApplicationShortcutItemIconSymbolName: bookmark
         ITSAppUsesNonExemptEncryption: false
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: false

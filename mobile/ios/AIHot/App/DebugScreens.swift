@@ -1,0 +1,81 @@
+#if DEBUG
+import SwiftUI
+
+/// 只在 Debug 建置存在（Release 整個檔案不編進去）：用啟動參數直接開到指定畫面、塞示範資料，
+/// 方便沒有模擬器視窗、點不了畫面時截圖驗收。
+///
+///     xcrun simctl launch --terminate-running-process booted com.dayacre.aihot \
+///         -debug.screen themes -theme.id aurora -debug.seed YES -debug.speech YES
+///
+/// - `-debug.screen <名稱>`：見下面的 case（item／story／topic 另外用 `-debug.id` 給 id）。
+/// - `-theme.id <主題 id>`：UserDefaults 的啟動參數會蓋過已存的設定，可直接指定主題。
+/// - `-debug.seed YES`：塞示範的閱讀足跡與收藏（收藏取精選前四則，需要網路）。
+/// - `-debug.speech YES`：載入一份暫停中的示範播報佇列，任何畫面都看得到迷你播放列。
+/// - `-debug.speak YES`：真的把示範佇列唸一遍（會出聲），每一小段在標準輸出印一行 `[speech] …`，
+///   唸完印 `[speech] finished all`；用 `xcrun simctl launch --console-pty` 可以看到。
+enum DebugScreen: String, Identifiable {
+    case featured, deck, all, search, daily, topics, me, themes, favorites, notifications, hot
+    case item, story, topic
+    case whatsNew = "whatsnew"
+    case nowPlaying = "nowplaying"
+    case shareItem = "shareitem"
+    case shareReport = "sharereport"
+
+    var id: String { rawValue }
+
+    static var requested: DebugScreen? {
+        UserDefaults.standard.string(forKey: "debug.screen").flatMap(DebugScreen.init(rawValue:))
+    }
+    static var wantsSeed: Bool { UserDefaults.standard.bool(forKey: "debug.seed") }
+    static var wantsSpeech: Bool { UserDefaults.standard.bool(forKey: "debug.speech") || requested == .nowPlaying }
+    static var wantsSpeak: Bool { UserDefaults.standard.bool(forKey: "debug.speak") }
+
+    /// 以 sheet 呈現的畫面。
+    @ViewBuilder
+    static func sheet(_ screen: DebugScreen) -> some View {
+        switch screen {
+        case .shareItem: ShareCardSheet(content: sampleItemCard)
+        case .shareReport: ShareCardSheet(content: sampleReportCard)
+        default: NowPlayingSheet().presentationDetents([.large])
+        }
+    }
+
+    static let sampleItemCard = ShareCardContent(
+        kicker: "AI 導讀", dateText: "12月22日 週二",
+        title: "OpenAI 宣布新一代推理模型，長時間自主工作能力大幅提升",
+        summary: "新模型能連續處理數小時的多步驟任務，並在過程中自行檢查結果。官方同時公布了價格與開放時程，企業用戶本週起可以申請試用。",
+        points: [], source: "OpenAI News", score: 88,
+        url: URL(string: "https://aihot.dayacre.com/items/sample")!)
+
+    static let sampleReportCard = ShareCardContent(
+        kicker: "本期頭條", dateText: "12月22日 星期二",
+        title: "三大實驗室同週發表新模型，推理能力成為主戰場", summary: nil,
+        points: ["Anthropic 公布代理人安全評測框架，並開放外部研究者申請",
+                 "歐盟 AI 法實施細則定案，通用模型供應商有六個月緩衝期",
+                 "開源社群釋出可在手機上執行的多模態小模型"],
+        source: "AI 日報 · 第 48 期", score: nil,
+        url: URL(string: "https://aihot.dayacre.com/daily/2026-12-22")!)
+
+    static let sampleSpeechItems: [SpeechItem] = [
+        SpeechItem(id: "s1", title: "OpenAI 宣布新一代推理模型，長時間自主工作能力大幅提升", subtitle: "OpenAI News",
+                   chunks: ["OpenAI 宣布新一代推理模型。", "新模型能連續處理數小時的多步驟任務。"], itemID: "sample"),
+        SpeechItem(id: "s2", title: "Anthropic 公布代理人安全評測框架", subtitle: "Anthropic",
+                   chunks: ["Anthropic 公布代理人安全評測框架。", "並開放外部研究者申請。", "評測涵蓋長時間任務。"], itemID: "sample"),
+        SpeechItem(id: "s3", title: "歐盟 AI 法實施細則定案", subtitle: "The Decoder", chunks: ["歐盟 AI 法實施細則定案。"], itemID: nil),
+        SpeechItem(id: "s4", title: "開源社群釋出可在手機上執行的多模態小模型", subtitle: "Hugging Face", chunks: ["開源社群釋出小模型。"], itemID: nil),
+    ]
+}
+
+extension ReadStore {
+    /// 示範用的閱讀足跡：最近七天每天幾篇、累計與類別。
+    func debugSeed() {
+        let today = DateText.todayKey
+        let counts = [2, 0, 5, 3, 1, 4, 2]
+        var days: [String: Int] = [:]
+        for (offset, count) in counts.reversed().enumerated() where count > 0 {
+            days[DateText.addDays(today, -offset)] = count
+        }
+        debugReplace(daily: days, total: 86, categories: ["ai-models": 31, "industry": 22, "ai-products": 14, "paper": 9])
+    }
+}
+#endif

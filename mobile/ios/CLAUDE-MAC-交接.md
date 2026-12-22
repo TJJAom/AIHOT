@@ -93,3 +93,23 @@ npx wrangler deploy                            # 得到 https://aihot-push.<acco
 - 把修正後的程式碼推回 `ios/app` 分支；提交訊息用繁體中文。
 - 回報使用者：編譯結果、每頁截圖位置、TestFlight 建置號、推播測試結果、還沒做的項目。
 - 不要提交：`AIHot.xcodeproj`（由 xcodegen 產生）、`.verification/`、任何 `.p8`、`.dev.vars`。
+
+## 6. 1.1.0 起：不點畫面也能截圖驗收（只在 Debug 建置）
+
+`AIHot/App/DebugScreens.swift` 整個包在 `#if DEBUG` 裡，Release 不會編進去。用啟動參數就能直接開到指定畫面、指定主題、塞示範資料：
+
+```bash
+xcrun simctl launch --terminate-running-process booted com.dayacre.aihot \
+  -push.asked YES -debug.screen themes -theme.id aurora -debug.seed YES -debug.speech YES
+xcrun simctl io booted screenshot themes-aurora.png
+```
+
+- `-debug.screen <名稱>`：`featured`、`deck`（精選速覽）、`all`、`search`、`daily`、`topics`、`me`、`themes`、`favorites`、`notifications`、`hot`、`whatsnew`、`nowplaying`（播放清單）、`shareitem`、`sharereport`（分享圖卡，用內建示範內容）、`item`／`story`／`topic`（另外給 `-debug.id <id>`）。
+- `-theme.id <主題 id>`：UserDefaults 的啟動參數會蓋過已存的設定。主題 id 見 `AIHot/Theme/AppTheme.swift`。
+- `-debug.seed YES`：塞示範的閱讀足跡與收藏（收藏取精選前四則，需要網路）。
+- `-debug.speech YES`：載入一份暫停中的示範播報佇列，任何畫面都看得到迷你播放列（不會出聲）。
+- `-debug.speak YES`：真的把示範佇列唸一遍（會出聲），每一小段在標準輸出印一行 `[speech] …`，唸完印 `[speech] finished all`；搭配 `xcrun simctl launch --console-pty` 看輸出，用來確認語音引擎在跑。
+- `-push.asked YES`：不跳通知授權的系統視窗。
+- 深色外觀：`xcrun simctl ui booted appearance dark`。
+
+播報（`AIHot/Speech/`）需要 Info.plist 的 `UIBackgroundModes` 含 `audio`；分享圖卡的「儲存影像」需要 `NSPhotoLibraryAddUsageDescription`；主畫面捷徑在 `UIApplicationShortcutItems`。三者都由 `project.yml` 產生。

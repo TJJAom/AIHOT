@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 主題定義。色票欄位對應網頁版 app.css 的 CSS 變數（bg / surface / ink / ink-3 / ink-4 / line / accent …），
 /// 讓 App 與網站用同一套語彙。預設主題「日耕原色」即網頁版淺色與深色的原值。
@@ -145,10 +146,110 @@ extension AppTheme {
         AppTheme(id: "highcontrast", name: "高對比", blurb: "黑白高對比，大字閱讀友善。", appearance: .system,
                  light: derive(bg: 0xFFFFFF, surface: 0xFFFFFF, sunk: 0xEEEEEE, ink: 0x000000, ink4: 0x333333, accent: 0x0000CC, dark: false, line: 0x000000),
                  dark: derive(bg: 0x000000, surface: 0x000000, sunk: 0x111111, ink: 0xFFFFFF, ink4: 0xDDDDDD, accent: 0xFFFF00, dark: true, accentContrast: 0x000000, line: 0xFFFFFF)),
+
+        // 1.1.0 新增的 14 套。
+        AppTheme(id: "terracotta", name: "紅磚", blurb: "暖白配磚紅，像老街的牆。", appearance: .system,
+                 light: derive(bg: 0xFBF4F0, surface: 0xFFFFFF, sunk: 0xF4E4DB, ink: 0x2E1D17, ink4: 0x80655A, accent: 0xB4472B, dark: false),
+                 dark: derive(bg: 0x1B1210, surface: 0x271A17, sunk: 0x352420, ink: 0xF6EAE5, ink4: 0xB59C92, accent: 0xF0825F, dark: true, accentContrast: 0x1B1210)),
+        AppTheme(id: "paddy", name: "水田青", blurb: "插秧後的水田，清新的青綠。", appearance: .system,
+                 light: derive(bg: 0xF0F8F4, surface: 0xFFFFFF, sunk: 0xDDEFE5, ink: 0x14291F, ink4: 0x587365, accent: 0x0B7A53, dark: false),
+                 dark: derive(bg: 0x0C1814, surface: 0x13231D, sunk: 0x1B3028, ink: 0xE4F2EB, ink4: 0x8CAA9C, accent: 0x4FD1A1, dark: true, accentContrast: 0x0C1814)),
+        AppTheme(id: "dusk", name: "暮紫", blurb: "傍晚天邊的紫紅色。", appearance: .system,
+                 light: derive(bg: 0xFBF4F8, surface: 0xFFFFFF, sunk: 0xF3E3EC, ink: 0x2D1A2A, ink4: 0x7C6176, accent: 0xA8327E, dark: false),
+                 dark: derive(bg: 0x1A0F1C, surface: 0x261729, sunk: 0x35213A, ink: 0xF6E9F3, ink4: 0xB79DB3, accent: 0xF078C0, dark: true, accentContrast: 0x1A0F1C)),
+        AppTheme(id: "mist", name: "晨霧", blurb: "中性灰階配石板藍，安靜不搶眼。", appearance: .system,
+                 light: derive(bg: 0xF4F5F7, surface: 0xFFFFFF, sunk: 0xE8EAEE, ink: 0x1F2328, ink4: 0x656D76, accent: 0x4B5B6E, dark: false),
+                 dark: derive(bg: 0x16181C, surface: 0x1E2126, sunk: 0x282C33, ink: 0xE6E9EE, ink4: 0x959DA8, accent: 0xA9B8CC, dark: true, accentContrast: 0x16181C)),
+        AppTheme(id: "indigo", name: "靛藍", blurb: "藍染的靛色，沉著耐看。", appearance: .system,
+                 light: derive(bg: 0xF4F5FB, surface: 0xFFFFFF, sunk: 0xE5E8F6, ink: 0x171B3A, ink4: 0x5E6489, accent: 0x3F4BC4, dark: false),
+                 dark: derive(bg: 0x0E1024, surface: 0x171A36, sunk: 0x21254A, ink: 0xE8EAFA, ink4: 0x969CC6, accent: 0x8E9BFF, dark: true, accentContrast: 0x0E1024)),
+        AppTheme(id: "newsprint", name: "報紙", blurb: "新聞紙的灰白，配報頭紅。", appearance: .light,
+                 light: derive(bg: 0xF2F0EA, surface: 0xFBFAF6, sunk: 0xE7E4DB, ink: 0x161616, ink4: 0x6A675F, accent: 0xB3121D, dark: false),
+                 dark: derive(bg: 0xF2F0EA, surface: 0xFBFAF6, sunk: 0xE7E4DB, ink: 0x161616, ink4: 0x6A675F, accent: 0xB3121D, dark: false)),
+        AppTheme(id: "matcha", name: "抹茶", blurb: "茶綠色系，溫潤耐讀。", appearance: .light,
+                 light: derive(bg: 0xF3F6EA, surface: 0xFCFDF6, sunk: 0xE5EBD3, ink: 0x262E1A, ink4: 0x6A7455, accent: 0x587A12, dark: false),
+                 dark: derive(bg: 0xF3F6EA, surface: 0xFCFDF6, sunk: 0xE5EBD3, ink: 0x262E1A, ink4: 0x6A7455, accent: 0x587A12, dark: false)),
+        AppTheme(id: "ricegold", name: "稻穗金", blurb: "收成時的稻田，米白配金黃。", appearance: .light,
+                 light: derive(bg: 0xFBF6E6, surface: 0xFFFDF4, sunk: 0xF2E8CB, ink: 0x2C2410, ink4: 0x7C6F4B, accent: 0x8F6800, dark: false),
+                 dark: derive(bg: 0xFBF6E6, surface: 0xFFFDF4, sunk: 0xF2E8CB, ink: 0x2C2410, ink4: 0x7C6F4B, accent: 0x8F6800, dark: false)),
+        AppTheme(id: "mono", name: "極簡黑白", blurb: "只留黑白灰，把顏色讓給內容。", appearance: .light,
+                 light: derive(bg: 0xF6F6F4, surface: 0xFFFFFF, sunk: 0xEBEBE8, ink: 0x111111, ink4: 0x6B6B6B, accent: 0x1A1A1A, dark: false),
+                 dark: derive(bg: 0xF6F6F4, surface: 0xFFFFFF, sunk: 0xEBEBE8, ink: 0x111111, ink4: 0x6B6B6B, accent: 0x1A1A1A, dark: false)),
+        AppTheme(id: "midnight", name: "午夜金", blurb: "深海軍藍底，配一點金。", appearance: .dark,
+                 light: derive(bg: 0x0B1026, surface: 0x131A36, sunk: 0x1C2547, ink: 0xE8ECF8, ink4: 0x8F9ABF, accent: 0xF2C14E, dark: true, accentContrast: 0x0B1026),
+                 dark: derive(bg: 0x0B1026, surface: 0x131A36, sunk: 0x1C2547, ink: 0xE8ECF8, ink4: 0x8F9ABF, accent: 0xF2C14E, dark: true, accentContrast: 0x0B1026)),
+        AppTheme(id: "aurora", name: "極光", blurb: "墨綠夜空裡的極光綠。", appearance: .dark,
+                 light: derive(bg: 0x07141A, surface: 0x0D1F27, sunk: 0x142B35, ink: 0xE3F4F1, ink4: 0x86A8A6, accent: 0x3DE0B0, dark: true, accentContrast: 0x07141A),
+                 dark: derive(bg: 0x07141A, surface: 0x0D1F27, sunk: 0x142B35, ink: 0xE3F4F1, ink4: 0x86A8A6, accent: 0x3DE0B0, dark: true, accentContrast: 0x07141A)),
+        AppTheme(id: "neon", name: "霓虹", blurb: "深紫夜色配霓虹粉，最亮眼的一套。", appearance: .dark,
+                 light: derive(bg: 0x0D0B1A, surface: 0x16132B, sunk: 0x211C3F, ink: 0xF1ECFF, ink4: 0x9D93C4, accent: 0xFF4FAE, dark: true, accentContrast: 0x1A0A1F),
+                 dark: derive(bg: 0x0D0B1A, surface: 0x16132B, sunk: 0x211C3F, ink: 0xF1ECFF, ink4: 0x9D93C4, accent: 0xFF4FAE, dark: true, accentContrast: 0x1A0A1F)),
+        AppTheme(id: "graphite", name: "石墨橘", blurb: "中性深灰配亮橘，俐落的工具感。", appearance: .dark,
+                 light: derive(bg: 0x1C1C1E, surface: 0x2A2A2D, sunk: 0x38383C, ink: 0xF2F2F7, ink4: 0xA1A1A8, accent: 0xFF9F0A, dark: true, accentContrast: 0x1C1C1E),
+                 dark: derive(bg: 0x1C1C1E, surface: 0x2A2A2D, sunk: 0x38383C, ink: 0xF2F2F7, ink4: 0xA1A1A8, accent: 0xFF9F0A, dark: true, accentContrast: 0x1C1C1E)),
+        AppTheme(id: "rose", name: "玫瑰夜", blurb: "暖黑底配玫瑰粉，柔和的深色。", appearance: .dark,
+                 light: derive(bg: 0x1A1114, surface: 0x25181D, sunk: 0x332128, ink: 0xF8ECEF, ink4: 0xBBA1A9, accent: 0xF29CB0, dark: true, accentContrast: 0x1A1114),
+                 dark: derive(bg: 0x1A1114, surface: 0x25181D, sunk: 0x332128, ink: 0xF8ECEF, ink4: 0xBBA1A9, accent: 0xF29CB0, dark: true, accentContrast: 0x1A1114)),
     ]
 
     static let `default` = all[0]
     static func find(_ id: String) -> AppTheme { all.first { $0.id == id } ?? .default }
+
+    /// 主題頁的分組：跟隨系統、淺色、深色。
+    static func themes(_ appearance: Appearance) -> [AppTheme] { all.filter { $0.appearance == appearance } }
+
+    // MARK: 自訂主題
+
+    static let customID = "custom"
+
+    /// 自訂主題的底色。
+    enum CustomBase: String, CaseIterable, Identifiable {
+        case paper, white, dark, black
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .paper: "紙感"
+            case .white: "亮白"
+            case .dark: "深灰"
+            case .black: "純黑"
+            }
+        }
+        var isDark: Bool { self == .dark || self == .black }
+
+        fileprivate var colors: (bg: UInt32, surface: UInt32, sunk: UInt32, ink: UInt32, ink4: UInt32) {
+            switch self {
+            case .paper: (bg: 0xF7F4EC, surface: 0xFFFDF8, sunk: 0xEEE9DC, ink: 0x26221A, ink4: 0x746C5C)
+            case .white: (bg: 0xF6F7F8, surface: 0xFFFFFF, sunk: 0xECEEF0, ink: 0x1C2024, ink4: 0x666E76)
+            case .dark: (bg: 0x15181B, surface: 0x1D2125, sunk: 0x272C31, ink: 0xECEFF1, ink4: 0x97A0A8)
+            case .black: (bg: 0x000000, surface: 0x0E0E0F, sunk: 0x1A1A1C, ink: 0xF5F5F5, ink4: 0x9E9EA3)
+            }
+        }
+    }
+
+    /// 使用者自己調的主題：一個底色加一個強調色。強調色在底色上不夠清楚時會自動壓深或提亮；
+    /// tinted 開啟時底色會染一點強調色（純黑的最底層維持全黑，OLED 才省電）。
+    static func custom(accent: UInt32, base: CustomBase, tinted: Bool) -> AppTheme {
+        let c = base.colors
+        let dark = base.isDark
+        let k = tinted ? 1.0 : 0.0
+        let bg = base == .black ? c.bg : ColorMath.mix(c.bg, accent, (dark ? 0.07 : 0.05) * k)
+        let surface = ColorMath.mix(c.surface, accent, (dark ? 0.05 : 0.02) * k)
+        let sunk = ColorMath.mix(c.sunk, accent, (dark ? 0.09 : 0.07) * k)
+        let shown = ColorMath.readable(accent, on: surface)
+        let palette = derive(bg: bg, surface: surface, sunk: sunk, ink: c.ink, ink4: c.ink4, accent: shown,
+                             dark: dark, accentContrast: ColorMath.onColor(shown))
+        return AppTheme(id: customID, name: "自訂主題", blurb: "自己挑底色和強調色。", appearance: dark ? .dark : .light,
+                        light: palette, dark: palette)
+    }
+}
+
+extension Color {
+    /// 轉成 24-bit RGB（sRGB；超出色域的值夾回 0 到 1）。
+    var rgbHex: UInt32 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        UIColor(self).getRed(&r, green: &g, blue: &b, alpha: &a)
+        return ColorMath.hex(r: Double(r), g: Double(g), b: Double(b))
+    }
 }
 
 @Observable
@@ -156,16 +257,30 @@ final class ThemeStore {
     var themeID: String { didSet { UserDefaults.standard.set(themeID, forKey: Self.key) } }
     var fontScale: Double { didSet { UserDefaults.standard.set(fontScale, forKey: Self.fontKey) } }
 
+    /// 自訂主題的設定：強調色（24-bit RGB）、底色、底色是否染一點強調色。
+    var customAccent: UInt32 { didSet { UserDefaults.standard.set(Int(customAccent), forKey: Self.accentKey) } }
+    var customBase: AppTheme.CustomBase { didSet { UserDefaults.standard.set(customBase.rawValue, forKey: Self.baseKey) } }
+    var customTinted: Bool { didSet { UserDefaults.standard.set(customTinted, forKey: Self.tintKey) } }
+
     private static let key = "theme.id"
     private static let fontKey = "theme.fontScale"
+    private static let accentKey = "theme.custom.accent"
+    private static let baseKey = "theme.custom.base"
+    private static let tintKey = "theme.custom.tinted"
 
     init() {
-        themeID = UserDefaults.standard.string(forKey: Self.key) ?? AppTheme.default.id
-        let saved = UserDefaults.standard.double(forKey: Self.fontKey)
+        let defaults = UserDefaults.standard
+        themeID = defaults.string(forKey: Self.key) ?? AppTheme.default.id
+        let saved = defaults.double(forKey: Self.fontKey)
         fontScale = saved == 0 ? 1.0 : saved
+        let accent = defaults.object(forKey: Self.accentKey) as? Int
+        customAccent = accent.map { UInt32(truncatingIfNeeded: $0) & 0xFFFFFF } ?? 0x176B75
+        customBase = defaults.string(forKey: Self.baseKey).flatMap(AppTheme.CustomBase.init(rawValue:)) ?? .paper
+        customTinted = defaults.object(forKey: Self.tintKey) as? Bool ?? true
     }
 
-    var theme: AppTheme { AppTheme.find(themeID) }
+    var customTheme: AppTheme { AppTheme.custom(accent: customAccent, base: customBase, tinted: customTinted) }
+    var theme: AppTheme { themeID == AppTheme.customID ? customTheme : AppTheme.find(themeID) }
 }
 
 private struct ThemePaletteKey: EnvironmentKey {

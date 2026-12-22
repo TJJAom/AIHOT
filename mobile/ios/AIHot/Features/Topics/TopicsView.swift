@@ -1,42 +1,72 @@
 import SwiftUI
 
+/// 「主題」分頁：依分組列出所有主題，可用上方的搜尋框篩選名稱與說明。
 struct TopicsView: View {
     @Environment(\.palette) private var palette
+    @Environment(TabSignals.self) private var signals
     @State private var state: LoadState<TopicsResponse> = .idle
+    @State private var query = ""
 
     var body: some View {
-        Group {
-            switch state {
-            case .idle, .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            case let .failed(error): ErrorStateView(error: error) { await load() }
-            case let .loaded(res):
-                List {
-                    ForEach(res.groups) { group in
-                        let topics = res.topics.filter { $0.group == group.key }
-                        if !topics.isEmpty {
-                            Section {
-                                ForEach(topics) { topic in
-                                    NavigationLink(value: Route.topic(slug: topic.slug)) { TopicRow(topic: topic) }
-                                        .listRowBackground(palette.surface)
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    SearchField(text: $query, prompt: "找主題：公司、模型、技術…")
+                        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
+                        .id("topics-top")
+                    switch state {
+                    case .idle, .loading:
+                        SkeletonFeed(count: 5)
+                    case let .failed(error):
+                        ErrorStateView(error: error) { await load() }
+                    case let .loaded(res):
+                        groups(res)
+                    }
+                }
+                .padding(.bottom, 24)
+            }
+            .pullToRefresh { await load() }
+            .scrollDismissesKeyboard(.immediately)
+            .onChange(of: signals.count(.topics)) { _, _ in
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("topics-top", anchor: .top) }
+            }
+        }
+        .themedBackground()
+        .rootChrome("主題")
+        .task { if state.value == nil { await load() } }
+    }
+
+    @ViewBuilder
+    private func groups(_ res: TopicsResponse) -> some View {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matched = q.isEmpty ? res.topics : res.topics.filter {
+            $0.name.localizedCaseInsensitiveContains(q) || $0.definition.localizedCaseInsensitiveContains(q)
+        }
+        if matched.isEmpty {
+            EmptyStateView(icon: "magnifyingglass", title: "找不到「\(q)」", detail: "換個說法試試，例如公司或模型的名字。")
+        } else {
+            ForEach(res.groups) { group in
+                let topics = matched.filter { $0.group == group.key }
+                if !topics.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Kicker(text: group.name)
+                            Text(group.blurb).font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+                        }
+                        VStack(spacing: 0) {
+                            ForEach(topics) { topic in
+                                NavigationLink(value: Route.topic(slug: topic.slug)) {
+                                    TopicRow(topic: topic, divider: topic.id != topics.last?.id)
                                 }
-                            } header: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(group.name).foregroundStyle(palette.text)
-                                    Text(group.blurb).font(.caption).foregroundStyle(palette.secondaryText).textCase(nil)
-                                }
+                                .buttonStyle(.plain)
                             }
                         }
+                        .cardSurface(palette, radius: 14)
                     }
+                    .padding(.horizontal, 16).padding(.bottom, 26)
                 }
             }
         }
-        .pullToRefresh { await load() }
-        .themedBackground()
-        .listStyle(.insetGrouped)
-        .listSectionSpacing(.compact)
-        .contentMargins(.top, 4, for: .scrollContent)
-        .rootChrome("主題")
-        .task { if state.value == nil { await load() } }
     }
 
     private func load() async {
@@ -46,34 +76,57 @@ struct TopicsView: View {
     }
 }
 
+/// 主題的一列：品牌圖、名稱與近 30 日新增、一句說明、最新一則標題，右側是總篇數。
 struct TopicRow: View {
     @Environment(\.palette) private var palette
     let topic: TopicSummary
+    var divider = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(palette.accentSoft)
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(palette.accentSoft)
                 if let src = topic.brand?.src, let url = APIClient.shared.resolveMedia(src) {
                     AsyncImage(url: url) { image in image.resizable().scaledToFit().padding(6) } placeholder: { monogram }
                 } else { monogram }
             }
             .frame(width: 40, height: 40)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(topic.name).font(.headline).foregroundStyle(palette.text)
-                Text(topic.definition).font(.caption).foregroundStyle(palette.secondaryText).lineLimit(2)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(topic.name).font(AppFont.ui(16, .semibold)).foregroundStyle(palette.text).lineLimit(1)
+                    if topic.recent > 0 {
+                        Text("30 日 +\(topic.recent)")
+                            .font(AppFont.ui(10.5, .semibold)).monospacedDigit().foregroundStyle(palette.accent)
+                            .padding(.horizontal, 6).frame(height: 16)
+                            .background(palette.accentSoft, in: Capsule())
+                    }
+                }
+                Text(topic.definition)
+                    .font(AppFont.ui(12.5)).lineSpacing(3).foregroundStyle(palette.text3)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                if let latest = topic.latest {
+                    HStack(spacing: 6) {
+                        Circle().fill(palette.accent).frame(width: 4, height: 4)
+                        Text(latest.title).lineLimit(1)
+                    }
+                    .font(AppFont.ui(12)).foregroundStyle(palette.text4)
+                }
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(topic.total)").font(.subheadline.monospacedDigit()).foregroundStyle(palette.text)
-                if topic.recent > 0 { Text("30 日 \(topic.recent)").font(.caption2).foregroundStyle(palette.accent) }
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text("\(topic.total)").font(.system(size: 17, weight: .bold)).monospacedDigit().foregroundStyle(palette.text)
+                Text("篇").font(AppFont.ui(10.5)).foregroundStyle(palette.text4)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, 14).padding(.vertical, 13)
+        .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            if divider { Rectangle().fill(palette.lineSoft).frame(height: 1).padding(.leading, 66) }
+        }
     }
 
     private var monogram: some View {
-        Text(topic.brand?.monogram ?? String(topic.name.prefix(1))).font(.headline).foregroundStyle(palette.accent)
+        Text(topic.brand?.monogram ?? String(topic.name.prefix(1))).font(AppFont.ui(17, .bold)).foregroundStyle(palette.accent)
     }
 }
 
@@ -94,10 +147,16 @@ struct TopicDetailView: View {
             case let .loaded(pageData):
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(pageData.topic.groupName).font(.caption).foregroundStyle(palette.accent)
-                            Text(pageData.topic.definition).font(.subheadline).foregroundStyle(palette.secondaryText)
-                            Text("精選 \(pageData.topic.total) 篇 · 全部 \(pageData.topic.poolTotal) 篇").font(.caption).foregroundStyle(palette.secondaryText)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Kicker(text: pageData.topic.groupName)
+                            Text(pageData.topic.definition)
+                                .font(AppFont.ui(14.5)).lineSpacing(5).foregroundStyle(palette.text3)
+                                .fixedSize(horizontal: false, vertical: true)
+                            HStack(spacing: 6) {
+                                Badge(text: "精選 \(pageData.topic.total) 篇", tone: .selected)
+                                Badge(text: "全部 \(pageData.topic.poolTotal) 篇")
+                                if pageData.topic.recent > 0 { Badge(text: "30 日 +\(pageData.topic.recent)", tone: .accent) }
+                            }
                         }
                         .padding(.bottom, 4)
                         if items.isEmpty {
@@ -105,7 +164,8 @@ struct TopicDetailView: View {
                         }
                         ForEach(items) { item in
                             NavigationLink(value: Route.item(id: item.id)) { FeedCard(item: item, showTags: true) }
-                                .buttonStyle(.plain)
+                                .buttonStyle(CardPressStyle())
+                                .feedContextMenu(item)
                                 .onAppear { if item.id == items.last?.id { Task { await loadMore() } } }
                         }
                         if loadingMore { ProgressView().frame(maxWidth: .infinity).padding() }

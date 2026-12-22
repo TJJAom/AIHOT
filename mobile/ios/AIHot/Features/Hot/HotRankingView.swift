@@ -28,11 +28,12 @@ struct HotRankingView: View {
                             if let at = res.computedAt { Text("更新於 \(DateText.time(at))").font(AppFont.ui(12)).monospacedDigit().foregroundStyle(palette.text4) }
                         }
                         .padding(.horizontal, 16).padding(.top, 4)
+                        let peak = res.entries.map(\.heat).max() ?? 1
                         ForEach(Array(res.entries.enumerated()), id: \.element.id) { i, e in
                             NavigationLink(value: Route.story(publicId: e.story.publicId)) {
-                                HotRankingRow(index: i, entry: e)
+                                HotRankingRow(index: i, entry: e, peak: peak)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(CardPressStyle())
                             .padding(.horizontal, 16)
                         }
                     }
@@ -59,6 +60,9 @@ private struct HotRankingRow: View {
     @Environment(\.palette) private var palette
     let index: Int
     let entry: HotEntry
+    /// 榜上最高的熱度；每一列底部的熱度條以它為滿格。
+    let peak: Double
+    @State private var grown = false
 
     private var rankColor: Color {
         switch index {
@@ -97,7 +101,21 @@ private struct HotRankingRow: View {
         }
         .padding(16)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .bottomLeading) { heatBar }
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+        .onAppear { withAnimation(.easeOut(duration: 0.6).delay(min(0.4, Double(index) * 0.04))) { grown = true } }
+    }
+
+    /// 卡片底邊的熱度條：長度是這一則熱度相對榜首的比例，出現時由左長出來。
+    private var heatBar: some View {
+        GeometryReader { geo in
+            let ratio = peak > 0 ? min(1, max(0.04, entry.heat / peak)) : 0
+            Capsule().fill(rankColor.opacity(index < 3 ? 0.85 : 0.45))
+                .frame(width: (geo.size.width - 24) * CGFloat(ratio) * (grown ? 1 : 0), height: 3)
+                .offset(x: 12)
+        }
+        .frame(height: 3)
+        .accessibilityHidden(true)
     }
 
     private var meta: some View {

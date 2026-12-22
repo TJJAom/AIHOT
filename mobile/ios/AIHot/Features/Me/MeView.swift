@@ -1,97 +1,168 @@
 import SwiftUI
 
+/// 「我的」分頁：閱讀足跡、收藏、外觀、播報、通知、關於。
 struct MeView: View {
     @Environment(\.palette) private var palette
     @Environment(FavoritesStore.self) private var favorites
     @Environment(ThemeStore.self) private var themeStore
     @Environment(PushManager.self) private var push
+    @Environment(SpeechPlayer.self) private var speech
+    @Environment(TabSignals.self) private var signals
     @State private var appIcon = AppIconChoice.current
+    @State private var showWhatsNew = false
+    @State private var voiceName = ""
 
     var body: some View {
-        List {
-            Section("收藏") {
-                if favorites.entries.isEmpty {
-                    Text("在文章頁按書籤即可收藏；目前只存在這台裝置。")
-                        .font(.subheadline).foregroundStyle(palette.secondaryText)
-                        .listRowBackground(palette.surface)
-                } else {
-                    ForEach(favorites.entries) { entry in
-                        NavigationLink(value: Route.item(id: entry.id)) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(entry.title).foregroundStyle(palette.text)
-                                Text(entry.sourceName).font(.caption).foregroundStyle(palette.secondaryText)
-                            }
-                        }
-                        .listRowBackground(palette.surface)
-                    }
-                    .onDelete { offsets in
-                        let ids = offsets.map { favorites.entries[$0].id }
-                        ids.forEach { favorites.remove(id: $0) }
-                    }
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    ReadingStatsCard().id("me-top")
+                    favoritesSection
+                    appearanceSection
+                    speechSection
+                    notificationSection
+                    aboutSection
                 }
+                .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
             }
-
-            Section("外觀") {
-                NavigationLink(value: Route.themes) {
-                    HStack {
-                        Label("主題", systemImage: "paintpalette")
-                        Spacer()
-                        HStack(spacing: 3) {
-                            ForEach(Array(themeStore.theme.swatch.enumerated()), id: \.offset) { _, c in
-                                Circle().fill(c).frame(width: 12, height: 12).overlay(Circle().strokeBorder(palette.divider, lineWidth: 0.5))
-                            }
-                        }
-                        Text(themeStore.theme.name).foregroundStyle(palette.secondaryText)
-                    }
-                }
-                .listRowBackground(palette.surface)
-                NavigationLink(value: Route.appIcon) {
-                    HStack {
-                        Label("App 圖示", systemImage: "app.badge")
-                        Spacer()
-                        Image(appIcon.previewName).resizable().frame(width: 24, height: 24)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        Text(appIcon.title).foregroundStyle(palette.secondaryText)
-                    }
-                }
-                .listRowBackground(palette.surface)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Label("內文字級", systemImage: "textformat.size")
-                        Spacer()
-                        Text("\(Int(themeStore.fontScale * 100))%").foregroundStyle(palette.secondaryText).monospacedDigit()
-                    }
-                    Slider(value: Binding(get: { themeStore.fontScale }, set: { themeStore.fontScale = $0 }), in: 0.85...1.5, step: 0.05)
-                }
-                .listRowBackground(palette.surface)
+            .onChange(of: signals.count(.me)) { _, _ in
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("me-top", anchor: .top) }
             }
-
-            Section("通知") {
-                NavigationLink(value: Route.notifications) {
-                    HStack {
-                        Label("新文章通知", systemImage: "bell")
-                        Spacer()
-                        Text(pushStatusText).foregroundStyle(palette.secondaryText)
-                    }
-                }
-                .listRowBackground(palette.surface)
-            }
-
-            Section("關於") {
-                Link(destination: AppConfig.apiBaseURL) { Label("日耕 AI 熱點 網站", systemImage: "globe") }
-                Link(destination: AppConfig.apiBaseURL.appendingPathComponent("privacy")) { Label("隱私權說明", systemImage: "hand.raised") }
-                Link(destination: AppConfig.apiBaseURL.appendingPathComponent("terms")) { Label("使用規則", systemImage: "doc.text") }
-                HStack {
-                    Text("版本")
-                    Spacer()
-                    Text(AppConfig.userAgent.replacingOccurrences(of: "AIHot-iOS/", with: "")).foregroundStyle(palette.secondaryText)
-                }
-            }
-            .listRowBackground(palette.surface)
         }
         .themedBackground()
-        .navigationTitle("我的")
+        .rootChrome("我的")
         .onAppear { appIcon = AppIconChoice.current }
+        // 查系統語音清單要一點時間，畫面出來後再查。
+        .task { voiceName = speech.voiceQualityName }
+        .sheet(isPresented: $showWhatsNew) {
+            WhatsNewSheet().presentationDragIndicator(.visible)
+        }
+    }
+
+    // MARK: 收藏
+
+    private var favoritesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("收藏").font(AppFont.ui(13, .semibold)).foregroundStyle(palette.text3)
+                Spacer()
+                if !favorites.entries.isEmpty {
+                    NavigationLink(value: Route.favorites) {
+                        HStack(spacing: 3) {
+                            Text("全部 \(favorites.entries.count) 篇")
+                            Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+                        }
+                        .font(AppFont.ui(13, .medium)).foregroundStyle(palette.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                if favorites.entries.isEmpty {
+                    HStack(spacing: 12) {
+                        IconTile(systemName: "bookmark")
+                        Text("在卡片或文章頁按書籤就會收進這裡；目前只存在這台裝置。")
+                            .font(AppFont.ui(13.5)).lineSpacing(4).foregroundStyle(palette.text3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(14)
+                } else {
+                    let recent = Array(favorites.entries.prefix(3))
+                    ForEach(recent) { entry in
+                        NavigationLink(value: Route.item(id: entry.id)) {
+                            FavoriteRow(entry: entry, divider: entry.id != recent.last?.id)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .cardSurface(palette, radius: 14)
+        }
+    }
+
+    // MARK: 設定
+
+    private var appearanceSection: some View {
+        SettingsCard(title: "外觀") {
+            NavigationLink(value: Route.themes) {
+                SettingsRow(icon: "paintpalette", title: "主題", chevron: true) {
+                    HStack(spacing: 3) {
+                        ForEach(Array(themeStore.theme.swatch.enumerated()), id: \.offset) { _, c in
+                            Circle().fill(c).frame(width: 12, height: 12)
+                                .overlay(Circle().strokeBorder(palette.lineStrong, lineWidth: 0.5))
+                        }
+                    }
+                    SettingsValue(text: themeStore.theme.name)
+                }
+            }
+            .buttonStyle(.plain)
+            NavigationLink(value: Route.appIcon) {
+                SettingsRow(icon: "app.badge", title: "App 圖示", chevron: true) {
+                    Image(appIcon.previewName).resizable().frame(width: 24, height: 24)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    SettingsValue(text: appIcon.title)
+                }
+            }
+            .buttonStyle(.plain)
+            VStack(spacing: 2) {
+                SettingsRow(icon: "textformat.size", title: "內文字級", divider: false) {
+                    Text("\(Int((themeStore.fontScale * 100).rounded()))%")
+                        .font(AppFont.mono(13.5, .semibold)).foregroundStyle(palette.text4)
+                }
+                Slider(value: Binding(get: { themeStore.fontScale }, set: { themeStore.fontScale = $0 }), in: 0.85...1.5, step: 0.05)
+                    .tint(palette.accent)
+                    .padding(.horizontal, 14).padding(.bottom, 12)
+                    .accessibilityLabel("內文字級")
+            }
+        }
+    }
+
+    private var speechSection: some View {
+        SettingsCard(title: "播報", footer: "文章、日報和精選都可以用聽的（耳機圖示）。想要更自然的聲音，到 iPhone 的「設定 → 輔助使用 → 語音內容 → 聲音 → 中文（台灣）」下載標示「優化」或「高品質」的語音，日耕會自動改用。") {
+            VStack(alignment: .leading, spacing: 10) {
+                SettingsRow(icon: "speedometer", title: "語速", divider: false) {
+                    if !voiceName.isEmpty { SettingsValue(text: "目前語音：\(voiceName)") }
+                }
+                PillTabs(items: SpeechText.rates.map { ($0.value, $0.label) },
+                         selected: Binding(get: { speech.rate }, set: { speech.rate = $0 }), fill: true, size: 34)
+                    .padding(.horizontal, 14).padding(.bottom, 14)
+            }
+        }
+    }
+
+    private var notificationSection: some View {
+        SettingsCard(title: "通知") {
+            NavigationLink(value: Route.notifications) {
+                SettingsRow(icon: "bell", title: "新文章通知", divider: false, chevron: true) {
+                    SettingsValue(text: pushStatusText)
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var aboutSection: some View {
+        SettingsCard(title: "關於") {
+            Button { showWhatsNew = true } label: {
+                SettingsRow(icon: "sparkles", title: "這一版的新功能", chevron: true)
+            }
+            .buttonStyle(.plain)
+            Link(destination: AppConfig.apiBaseURL) {
+                SettingsRow(icon: "globe", title: "日耕 AI 熱點 網站", chevron: true)
+            }
+            Link(destination: AppConfig.apiBaseURL.appendingPathComponent("privacy")) {
+                SettingsRow(icon: "hand.raised", title: "隱私權說明", chevron: true)
+            }
+            Link(destination: AppConfig.apiBaseURL.appendingPathComponent("terms")) {
+                SettingsRow(icon: "doc.text", title: "使用規則", chevron: true)
+            }
+            SettingsRow(icon: "info.circle", title: "版本", divider: false) {
+                SettingsValue(text: AppConfig.userAgent.replacingOccurrences(of: "AIHot-iOS/", with: ""))
+            }
+        }
     }
 
     private var pushStatusText: String {
@@ -107,311 +178,147 @@ struct MeView: View {
     }
 }
 
-struct ThemePickerView: View {
+/// 收藏的一列：標題兩行、來源與收藏日期。
+struct FavoriteRow: View {
     @Environment(\.palette) private var palette
-    @Environment(ThemeStore.self) private var themeStore
+    let entry: FavoritesStore.Entry
+    var divider = true
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "zh_Hant_TW")
+        f.timeZone = DateText.zone
+        f.dateFormat = "M月d日"
+        return f
+    }()
 
     var body: some View {
-        ScrollView {
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(AppTheme.all) { theme in
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { themeStore.themeID = theme.id }
-                    } label: {
-                        ThemePreviewCard(theme: theme, selected: theme.id == themeStore.themeID)
-                    }
-                    .buttonStyle(.plain)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "bookmark.fill").font(.system(size: 13)).foregroundStyle(palette.accent).padding(.top, 3)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(entry.title)
+                    .font(AppFont.ui(15, .semibold)).lineSpacing(3).foregroundStyle(palette.text)
+                    .lineLimit(2).multilineTextAlignment(.leading)
+                HStack(spacing: 6) {
+                    Text(entry.sourceName).lineLimit(1)
+                    Text("·")
+                    Text("\(Self.dateFormatter.string(from: entry.savedAt)) 收藏")
                 }
+                .font(AppFont.ui(12)).foregroundStyle(palette.text4)
             }
-            .padding(16)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(palette.text4).padding(.top, 4)
         }
-        .themedBackground()
-        .navigationTitle("主題（\(AppTheme.all.count) 種）")
+        .padding(.horizontal, 14).padding(.vertical, 13)
+        .contentShape(Rectangle())
+        .overlay(alignment: .bottom) {
+            if divider { Rectangle().fill(palette.lineSoft).frame(height: 1).padding(.leading, 39) }
+        }
     }
 }
 
-/// 以該主題自己的色票畫一張迷你頁面預覽，不受目前主題影響。
-struct ThemePreviewCard: View {
-    @Environment(\.palette) private var current
-    let theme: AppTheme
-    let selected: Bool
+// MARK: 閱讀足跡
+
+/// 閱讀足跡：連續天數、最近七天、累計，以及最近七天每天讀幾篇的長條。
+struct ReadingStatsCard: View {
+    @Environment(\.palette) private var palette
+    @Environment(ReadStore.self) private var readStore
+    @State private var grown = false
 
     var body: some View {
-        let p = theme.appearance == .dark ? theme.dark : theme.light
-        VStack(alignment: .leading, spacing: 8) {
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(p.background)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 4) {
-                        Capsule().fill(p.accent).frame(width: 28, height: 8)
-                        Capsule().fill(p.surfaceAlt).frame(width: 20, height: 8)
-                    }
-                    RoundedRectangle(cornerRadius: 6).fill(p.surface).frame(height: 34)
-                        .overlay(alignment: .leading) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Capsule().fill(p.text).frame(width: 70, height: 6)
-                                Capsule().fill(p.secondaryText).frame(width: 50, height: 4)
-                            }.padding(8)
-                        }
-                    RoundedRectangle(cornerRadius: 6).fill(p.surface).frame(height: 22)
-                }
-                .padding(10)
-            }
-            .frame(height: 110)
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(selected ? current.accent : current.divider, lineWidth: selected ? 2 : 0.5))
+        let today = DateText.todayKey
+        let days = ReadingMath.lastDays(7, daily: readStore.daily, today: today)
+        let peak = max(1, days.map(\.count).max() ?? 1)
+        let top = ReadingMath.topCategories(readStore.categories, limit: 3)
+
+        VStack(alignment: .leading, spacing: 18) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(theme.name).font(.subheadline.weight(.semibold)).foregroundStyle(current.text)
-                    Text(theme.blurb).font(.caption2).foregroundStyle(current.secondaryText).lineLimit(2)
-                }
+                Kicker(text: "閱讀足跡")
                 Spacer()
-                if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(current.accent) }
-            }
-        }
-        .padding(10)
-        .background(current.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-}
-
-/// 一款 App 圖示。D14 初曦訊是預設（主圖示），其他是備用圖示 AppIcon-Dnn。
-struct AppIconChoice: Identifiable, Hashable {
-    let id: String
-    let title: String
-    static let defaultID = "D14"
-    /// setAlternateIconName 用的名字；預設圖示是 nil。
-    var alternateName: String? { id == Self.defaultID ? nil : "AppIcon-\(id)" }
-    var previewName: String { "IconPreview-\(id)" }
-
-    static var current: AppIconChoice {
-        let name = UIApplication.shared.alternateIconName
-        return all.first { $0.alternateName == name } ?? all.first { $0.id == defaultID }!
-    }
-
-    static let all: [AppIconChoice] = [
-        ("D01", "日光畝田"), ("D02", "晨光一頁"), ("D03", "靜日"), ("D04", "耘光"), ("D05", "耕讀"),
-        ("D06", "光的收成"), ("D07", "曉頁"), ("D08", "田序"), ("D09", "閱弧"), ("D10", "日輯"),
-        ("D11", "知畦"), ("D12", "日緣"), ("D13", "耕卷"), ("D14", "初曦訊"), ("D15", "日初字腔"),
-        ("D16", "書頁合字"), ("D17", "耕讀襯線"), ("D18", "摺頁日常"), ("D19", "洞見合字"), ("D20", "畝格字標"),
-        ("D21", "日印"), ("D22", "日構"), ("D23", "晨光篇序"), ("D24", "田野濾光"), ("D25", "地平索引"),
-        ("D26", "耕域透鏡"), ("D27", "晨選之皿"), ("D28", "日光編田"), ("D29", "洞見天際"), ("D30", "每日萃光")
-    ].map { AppIconChoice(id: $0.0, title: $0.1) }
-}
-
-/// 我的 → App 圖示：點一下換主畫面上的圖示。
-struct AppIconPickerView: View {
-    @Environment(\.palette) private var palette
-    @State private var current = UIApplication.shared.alternateIconName
-    @State private var error: String?
-
-    private let columns = [GridItem(.adaptive(minimum: 88), spacing: 12)]
-
-    var body: some View {
-        ScrollView {
-            if let error { Text(error).font(.caption).foregroundStyle(.red).padding(.horizontal, 16) }
-            LazyVGrid(columns: columns, spacing: 18) {
-                ForEach(AppIconChoice.all) { icon in
-                    let selected = current == icon.alternateName
-                    Button { Task { await choose(icon) } } label: {
-                        VStack(spacing: 6) {
-                            Image(icon.previewName).resizable().scaledToFit().frame(width: 68, height: 68)
-                                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
-                                    .strokeBorder(selected ? palette.accent : palette.divider, lineWidth: selected ? 3 : 0.5))
-                            Text(icon.title).font(.caption).foregroundStyle(palette.text).lineLimit(1).minimumScaleFactor(0.7)
-                            Text(icon.id == AppIconChoice.defaultID ? "預設" : icon.id).font(.caption2).foregroundStyle(palette.secondaryText)
-                        }
+                if readStore.streak >= 2 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "flame.fill").font(.system(size: 11))
+                        Text("連續 \(readStore.streak) 天")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("圖示 \(icon.title)\(selected ? "，使用中" : "")")
+                    .font(AppFont.ui(12, .semibold)).foregroundStyle(palette.hot)
+                    .padding(.horizontal, 9).frame(height: 22)
+                    .background(palette.hotSoft, in: Capsule())
                 }
             }
-            .padding(16)
-        }
-        .themedBackground()
-        .navigationTitle("App 圖示（\(AppIconChoice.all.count) 款）")
-    }
 
-    @MainActor
-    private func choose(_ icon: AppIconChoice) async {
-        guard UIApplication.shared.supportsAlternateIcons, current != icon.alternateName else { return }
-        do {
-            try await UIApplication.shared.setAlternateIconName(icon.alternateName)
-            current = icon.alternateName
-            error = nil
-        } catch {
-            self.error = "換圖示失敗：\(error.localizedDescription)"
-        }
-    }
-}
-
-struct NotificationSettingsView: View {
-    @Environment(\.palette) private var palette
-    @Environment(PushManager.self) private var push
-
-    var body: some View {
-        @Bindable var push = push
-        List {
-            Section {
-                Toggle("新文章通知", isOn: $push.enabled)
-                statusRow
-            } footer: {
-                Text("由 Cloudflare 每 5 分鐘檢查網站是否有新文章，有新內容才會推播；不會推送廣告。")
+            HStack(alignment: .top, spacing: 0) {
+                stat("\(readStore.streak)", unit: "天", label: "連續閱讀")
+                Rectangle().fill(palette.line).frame(width: 1, height: 38)
+                stat("\(readStore.weekCount)", unit: "篇", label: "最近七天").padding(.leading, 16)
+                Rectangle().fill(palette.line).frame(width: 1, height: 38)
+                stat("\(readStore.total)", unit: "篇", label: "累計讀過").padding(.leading, 16)
             }
-            .listRowBackground(palette.surface)
 
-            if push.enabled {
-                Section("通知範圍") {
-                    Picker("範圍", selection: $push.mode) {
-                        Text("只推精選").tag("selected")
-                        Text("全部動態").tag("all")
+            HStack(alignment: .bottom, spacing: 10) {
+                ForEach(days, id: \.day) { entry in
+                    VStack(spacing: 6) {
+                        Text(entry.count > 0 ? "\(entry.count)" : " ")
+                            .font(AppFont.mono(10.5, .semibold))
+                            .foregroundStyle(entry.day == today ? palette.accent : palette.text4)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(barColor(entry.count, isToday: entry.day == today))
+                            .frame(height: barHeight(entry.count, peak: peak))
+                        Text(entry.day == today ? "今天" : DateText.weekdayShort(entry.day).replacingOccurrences(of: "週", with: ""))
+                            .font(AppFont.ui(10.5, entry.day == today ? .semibold : .regular))
+                            .foregroundStyle(entry.day == today ? palette.accent : palette.text4)
                     }
-                    .pickerStyle(.segmented)
-                    ForEach(Category.allCases) { cat in
-                        Toggle(cat.label, isOn: Binding(
-                            get: { push.categories.isEmpty || push.categories.contains(cat.rawValue) },
-                            set: { on in
-                                var set = push.categories.isEmpty ? Set(Category.allCases.map(\.rawValue)) : push.categories
-                                if on { set.insert(cat.rawValue) } else { set.remove(cat.rawValue) }
-                                push.categories = set.count == Category.allCases.count ? [] : set
-                            }))
-                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .listRowBackground(palette.surface)
-
-                Section {
-                    Toggle(isOn: $push.quietEnabled.animation(.easeInOut(duration: 0.25))) {
-                        Label("勿擾時段", systemImage: "moon.zzz")
-                    }
-                    if push.quietEnabled {
-                        QuietHoursBar(start: push.quietStart, end: push.quietEnd)
-                            .padding(.vertical, 6)
-                        DatePicker("開始", selection: minuteBinding($push.quietStart), displayedComponents: .hourAndMinute)
-                        DatePicker("結束", selection: minuteBinding($push.quietEnd), displayedComponents: .hourAndMinute)
-                    }
-                } header: {
-                    Text("勿擾時段")
-                } footer: {
-                    Text(push.quietEnabled
-                         ? (push.quietStart == push.quietEnd ? "開始和結束是同一個時間，勿擾不會生效。" : "這段時間不推送新文章；時段結束後不補推，打開 App 就看得到。依這支 iPhone 的時區計算。")
-                         : "例如睡覺時段，設定後這段時間不會收到新文章通知。")
-                }
-                .listRowBackground(palette.surface)
             }
-        }
-        .tint(palette.accent)
-        .themedBackground()
-        .navigationTitle("通知")
-        .task { await push.refreshAuthorizationStatus() }
-    }
+            .frame(height: 92, alignment: .bottom)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("最近七天共讀了 \(readStore.weekCount) 篇")
 
-    /// 當天第幾分鐘 ⇄ DatePicker 的時間。
-    private func minuteBinding(_ minutes: Binding<Int>) -> Binding<Date> {
-        Binding(
-            get: { Calendar.current.startOfDay(for: .now).addingTimeInterval(TimeInterval(minutes.wrappedValue * 60)) },
-            set: { date in
-                let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-                minutes.wrappedValue = (c.hour ?? 0) * 60 + (c.minute ?? 0)
-            })
-    }
-
-    @ViewBuilder
-    private var statusRow: some View {
-        switch push.status {
-        case .denied:
-            Button("到「設定」允許通知") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            }
-        case .unknown:
-            Button("允許通知") { Task { await push.requestAuthorization() } }
-        case .notConfigured:
-            Text("推播伺服器尚未設定（AIHotPushRegistrationURL 為空）。").font(.caption).foregroundStyle(palette.secondaryText)
-        case .authorized:
-            Text("已授權，正在登錄裝置…").font(.caption).foregroundStyle(palette.secondaryText)
-        case .registered:
-            Label("裝置已登錄", systemImage: "checkmark.circle").font(.caption).foregroundStyle(palette.accent)
-        case let .failed(msg):
-            VStack(alignment: .leading, spacing: 4) {
-                Text("登錄失敗：\(msg)").font(.caption).foregroundStyle(.red)
-                Button("重試") { Task { await push.syncRegistration() } }
-            }
-        }
-    }
-}
-
-/// 勿擾時段的 24 小時刻度條：安靜的區段以主題強調色標出（可跨午夜），細線標出現在時間。
-struct QuietHoursBar: View {
-    @Environment(\.palette) private var palette
-    let start: Int
-    let end: Int
-
-    private static let day = 24 * 60
-
-    var body: some View {
-        SwiftUI.TimelineView(.periodic(from: .now, by: 60)) { context in
-            let now = Self.minuteOfDay(context.date)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("\(Self.clock(start)) – \(Self.clock(end))")
-                        .font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(palette.text)
-                    Text(Self.length(start, end)).font(.footnote).foregroundStyle(palette.text4)
-                    Spacer()
-                    if start != end, Self.contains(now, start, end) {
-                        Label("勿擾中", systemImage: "moon.fill")
-                            .font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(palette.accentSoft, in: Capsule())
-                    }
-                }
-                GeometryReader { geo in
-                    let w = geo.size.width
-                    let x = { (m: Int) in w * CGFloat(m) / CGFloat(Self.day) }
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(palette.sunk)
-                        ForEach(Array(Self.segments(start, end).enumerated()), id: \.offset) { _, seg in
-                            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                .fill(palette.accent.opacity(0.85))
-                                .frame(width: max(4, x(seg.upperBound) - x(seg.lowerBound)))
-                                .offset(x: x(seg.lowerBound))
-                        }
-                        Rectangle().fill(palette.text)
-                            .frame(width: 2, height: 22)
-                            .offset(x: min(max(0, x(now) - 1), w - 2))
-                    }
-                    .frame(height: 14)
-                    .frame(maxHeight: .infinity)
-                }
-                .frame(height: 22)
-                HStack {
-                    ForEach([0, 6, 12, 18, 24], id: \.self) { h in
-                        Text(String(format: "%02d", h)).font(.caption2).monospacedDigit().foregroundStyle(palette.text4)
-                        if h != 24 { Spacer() }
+            if readStore.total == 0 {
+                Text("打開任何一篇文章，就會開始記錄。").font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+            } else if !top.isEmpty {
+                HStack(spacing: 6) {
+                    Text("最常讀").font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+                    ForEach(top, id: \.key) { entry in
+                        Badge(text: "\(Category.label(for: entry.key) ?? entry.key) \(entry.count)", tone: .accent)
                     }
                 }
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("勿擾時段 \(Self.clock(start)) 到 \(Self.clock(end))，\(Self.length(start, end))")
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            ZStack {
+                palette.surface
+                RadialGradient(colors: [palette.accentSoft, palette.accent.opacity(0)], center: .topTrailing, startRadius: 0, endRadius: 280)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(palette.line, lineWidth: 1))
+        .onAppear { withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) { grown = true } }
     }
 
-    static func minuteOfDay(_ date: Date) -> Int {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+    private func barColor(_ count: Int, isToday: Bool) -> Color {
+        if count == 0 { return palette.sunk }
+        return isToday ? palette.accent : palette.accent.opacity(0.45)
     }
-    static func clock(_ m: Int) -> String { String(format: "%02d:%02d", m / 60, m % 60) }
-    static func contains(_ m: Int, _ start: Int, _ end: Int) -> Bool {
-        start < end ? (m >= start && m < end) : (m >= start || m < end)
+
+    /// 長條高度：最多的那天 56pt，其他依比例；出現時由矮長高。
+    private func barHeight(_ count: Int, peak: Int) -> CGFloat {
+        if count == 0 { return 4 }
+        let full = 56 * CGFloat(count) / CGFloat(max(1, peak))
+        return max(8, grown ? full : full * 0.1)
     }
-    static func length(_ start: Int, _ end: Int) -> String {
-        let total = (end - start + day) % day
-        if total == 0 { return "未生效" }
-        let h = total / 60, m = total % 60
-        return m == 0 ? "共 \(h) 小時" : (h == 0 ? "共 \(m) 分鐘" : "共 \(h) 小時 \(m) 分")
-    }
-    /// 跨午夜時拆成兩段畫。
-    static func segments(_ start: Int, _ end: Int) -> [ClosedRange<Int>] {
-        if start == end { return [] }
-        return start < end ? [start...end] : [start...day, 0...end].filter { $0.upperBound > $0.lowerBound }
+
+    private func stat(_ value: String, unit: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value).font(.system(size: 28, weight: .black)).monospacedDigit().foregroundStyle(palette.text)
+                    .contentTransition(.numericText())
+                Text(unit).font(AppFont.ui(12)).foregroundStyle(palette.text4)
+            }
+            Text(label).font(AppFont.ui(12)).foregroundStyle(palette.text4)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

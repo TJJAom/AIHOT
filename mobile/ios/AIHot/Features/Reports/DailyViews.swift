@@ -4,14 +4,6 @@ import SwiftUI
 // 指標帶、頭版（頭條、今日看點、本期版面）、各版（01 行業動態 …）、快訊、前後期與版尾。
 // 色彩、字級與元件都用站上的；只有結構是報紙的。
 
-enum ReportKind: String, CaseIterable, Identifiable {
-    case daily, weekly, monthly
-    var id: String { rawValue }
-    var name: String { switch self { case .daily: "日報"; case .weekly: "週報"; case .monthly: "月報" } }
-    var edition: String { switch self { case .daily: "每天 08:00 出刊"; case .weekly: "每週一出刊"; case .monthly: "每月 1 日出刊" } }
-    var motto: String { switch self { case .daily: "AI · 每日要聞"; case .weekly: "AI · 每週綜述"; case .monthly: "AI · 每月盤點" } }
-}
-
 // MARK: 入口頁（最新一期）
 
 struct DailyHomeView: View {
@@ -168,6 +160,8 @@ struct ReportRecentChips: View {
 
 struct ReportPaperView<Top: View>: View {
     @Environment(\.palette) private var palette
+    /// 分頁列的訊號（再點一次「日報」回到頂端）；從日曆或其他地方開啟時可能沒有。
+    @Environment(TabSignals.self) private var signals: TabSignals?
     let kind: ReportKind
     let report: ReportDetail?
     let index: [ReportNavigationEntry]
@@ -178,6 +172,7 @@ struct ReportPaperView<Top: View>: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id("report-top")
                     top().padding(.top, 6).padding(.bottom, 4)
                     if let report {
                         ReportPaper(report: report, kind: kind, index: index)
@@ -189,6 +184,9 @@ struct ReportPaperView<Top: View>: View {
                     }
                 }
                 .padding(.bottom, 32)
+            }
+            .onChange(of: signals?.count(.daily) ?? 0) { _, _ in
+                withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("report-top", anchor: .top) }
             }
             .sheet(isPresented: $showOutline) {
                 if let report {
@@ -245,35 +243,9 @@ struct ReportOutlineSheet: View {
 }
 
 private func pad(_ n: Int) -> String { String(format: "%02d", n) }
-private func keyOf(_ c: ReportCitation) -> String { c.itemId ?? c.title }
+private func keyOf(_ c: ReportCitation) -> String { citationKey(c) }
 private func anchorOf(_ c: ReportCitation) -> String? { c.itemId.map { "r-\($0)" } }
 private let withdrawnNote = "該內容已按來源方要求下架或調整展示方式。"
-
-struct ReportPage: Identifiable {
-    var id: String
-    var label: String
-    var summary: String?
-    var items: [ReportCitation]
-}
-
-func leadStoryOf(_ report: ReportDetail) -> ReportCitation? {
-    guard let id = report.leadItemId else { return nil }
-    return report.sections.flatMap(\.items).first { $0.itemId == id && $0.available }
-}
-
-/// 各版：同一條只出現一次；頭條不在版內重複。
-func pagesOf(_ report: ReportDetail) -> [ReportPage] {
-    var seen = Set<String>()
-    if let lead = leadStoryOf(report) { seen.insert(keyOf(lead)) }
-    return report.sections.enumerated().compactMap { i, s in
-        let items = s.items.filter { c in
-            let k = keyOf(c)
-            if seen.contains(k) { return false }
-            seen.insert(k); return true
-        }
-        return items.isEmpty ? nil : ReportPage(id: "s-\(i + 1)", label: s.label, summary: s.summary, items: items)
-    }
-}
 
 private struct Metric { var value: Int; var unit: String }
 private func metricItems(_ m: [String: Double]) -> [Metric] {
@@ -300,6 +272,7 @@ struct ReportPaper: View {
 
         VStack(alignment: .leading, spacing: 0) {
             Masthead(report: report, kind: kind, index: index, quiet: quiet).id("report-start")
+            ReportActions(report: report, kind: kind)
 
             if quiet {
                 if let l = report.lead { QuietFront(lead: l) }
@@ -345,6 +318,51 @@ struct ReportPaper: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
         }
+    }
+}
+
+// MARK: 播報與分享
+
+/// 報頭下方的兩顆按鈕：播報本期（已經在播這一期時變成暫停／繼續）、分享圖卡。
+private struct ReportActions: View {
+    @Environment(\.palette) private var palette
+    @Environment(SpeechPlayer.self) private var speech
+    let report: ReportDetail
+    let kind: ReportKind
+    @State private var shareCard: ShareCardContent?
+
+    private var source: String { "report:\(report.kind)-\(report.key)" }
+
+    var body: some View {
+        let mine = speech.isActive && speech.source == source
+        HStack(spacing: 10) {
+            Button {
+                if mine { speech.toggle() }
+                else { speech.play(SpeechQueue.report(report, kind: kind), title: "\(kind.name)播報", source: source) }
+            } label: {
+                pill(icon: mine && speech.isPlaying ? "pause.fill" : "headphones",
+                     text: mine ? (speech.isPlaying ? "暫停播報" : "繼續播報") : "播報本期", filled: true)
+            }
+            .buttonStyle(CardPressStyle())
+            Button { shareCard = .report(report, kind: kind) } label: {
+                pill(icon: "photo.on.rectangle", text: "分享圖卡", filled: false)
+            }
+            .buttonStyle(CardPressStyle())
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 16)
+        .sheet(item: $shareCard) { card in ShareCardSheet(content: card) }
+    }
+
+    private func pill(icon: String, text: String, filled: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+            Text(text).font(AppFont.ui(13.5, .semibold))
+        }
+        .foregroundStyle(filled ? palette.accentContrast : palette.text2)
+        .padding(.horizontal, 16).frame(height: 36)
+        .background(filled ? palette.accent : palette.surface, in: Capsule())
+        .overlay(Capsule().strokeBorder(filled ? palette.accent : palette.lineStrong, lineWidth: 1))
     }
 }
 

@@ -8,6 +8,7 @@ struct AIHotApp: App {
     @State private var themeStore = ThemeStore()
     @State private var favorites = FavoritesStore()
     @State private var readStore = ReadStore()
+    @State private var speech = SpeechPlayer()
 
     var body: some Scene {
         WindowGroup {
@@ -17,6 +18,7 @@ struct AIHotApp: App {
             .environment(themeStore)
             .environment(favorites)
             .environment(readStore)
+            .environment(speech)
             .environment(appDelegate.push)
             .environment(appDelegate.router)
             .onOpenURL { url in
@@ -28,13 +30,22 @@ struct AIHotApp: App {
 
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     let push = PushManager()
-    let router = DeepLinkRouter()
+    let router = DeepLinkRouter.shared
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
         Task { await push.refreshAuthorizationStatus() }
         return true
+    }
+
+    /// 從主畫面捷徑冷啟動：記下要去哪一頁；並指定 SceneDelegate 接之後（App 已在背景時）的捷徑。
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let item = options.shortcutItem, let link = DeepLink(shortcutType: item.type) { router.pending = link }
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = SceneDelegate.self
+        return configuration
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
@@ -54,6 +65,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         if let link = DeepLink(userInfo: response.notification.request.content.userInfo) {
             await MainActor.run { router.pending = link }
+        }
+    }
+}
+
+/// 只做一件事：App 已經開著（在背景）時，接住主畫面長按圖示的捷徑（今日日報、熱點榜、搜尋、收藏）。
+final class SceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        if let link = DeepLink(shortcutType: shortcutItem.type) {
+            DeepLinkRouter.shared.pending = link
+            completionHandler(true)
+        } else {
+            completionHandler(false)
         }
     }
 }
