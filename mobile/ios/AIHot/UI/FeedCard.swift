@@ -56,7 +56,7 @@ struct FeedCard: View {
             if let group, group.additionalSourceCount > 0 || group.reportCount > 1 {
                 HStack(spacing: 5) {
                     Image(systemName: "square.stack.3d.up").font(.system(size: 11, weight: .semibold))
-                    Text("另外 \(max(group.additionalSourceCount, group.reportCount - 1)) 家也報道了")
+                    Text("另外 \(max(group.additionalSourceCount, group.reportCount - 1)) 家也報導了")
                 }
                 .font(AppFont.ui(12.5, .medium)).foregroundStyle(palette.accent).padding(.top, 8)
             }

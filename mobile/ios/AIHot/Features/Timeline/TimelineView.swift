@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 /// 精選與全部共用的「一個篩選」：無、一手（channel=firstParty）或一個分類（網頁版 Filters.tsx）。
 enum FeedFilter: Hashable {
@@ -42,6 +43,7 @@ final class TimelineViewModel {
     static let autoBatches = 3
     private let api = APIClient.shared
     private var generation = 0
+    private var topKey: String?
 
     @MainActor
     func reload() async {
@@ -53,6 +55,11 @@ final class TimelineViewModel {
         do {
             let page = try await api.timeline(channel: filter.channel, category: filter.category)
             guard issued == generation else { return }
+            // 精選最上面換了一則時，桌面小工具跟著更新（切換分類不算）。
+            if filter == .all, let top = page.cards.first?.key, top != topKey {
+                topKey = top
+                WidgetCenter.shared.reloadAllTimelines()
+            }
             cards = page.cards; hot = page.hot ?? []; dayCounts = page.dayCounts; nextCursor = page.nextCursor
             batches = 1; collapsed = []
             state = .loaded(())

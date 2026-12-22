@@ -104,11 +104,11 @@ private struct HomePreview<Content: View>: View {
         content()
             .padding(16)
             .frame(width: size.width, height: size.height)
+            .clipShape(shape)
             .background {
                 shape.fill(WidgetColors(scheme).background)
                     .shadow(color: .black.opacity(scheme == .dark ? 0.4 : 0.12), radius: 6, y: 2)
             }
-            .clipShape(shape)
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
     }

@@ -314,7 +314,7 @@ struct ReportPaper: View {
             VStack(spacing: 10) {
                 Text("（本期完）").font(AppFont.ui(13, .semibold)).tracking(8).foregroundStyle(palette.text4)
                 HStack(spacing: 0) {
-                    Text("\(AppCopy.siteName) \(kind.name)根據公開報道自動整理，每條都附原文 · ")
+                    Text("\(AppCopy.siteName) \(kind.name)根據公開報導自動整理，每條都附原文 · ")
                     NavigationLink(value: Route.dailyArchive) { Text("日報合訂本").fontWeight(.medium).foregroundStyle(palette.text3) }
                 }
                 .font(AppFont.ui(12)).foregroundStyle(palette.text4)
@@ -604,8 +604,8 @@ private struct Coverage: View {
         HStack(spacing: 8) {
             if let n = c.otherSources, n > 0 {
                 if let s = c.storyId {
-                    NavigationLink(value: Route.story(publicId: s)) { Text("另外 \(n) 家也報道了") }.buttonStyle(.plain)
-                } else { Text("另外 \(n) 家也報道了") }
+                    NavigationLink(value: Route.story(publicId: s)) { Text("另外 \(n) 家也報導了") }.buttonStyle(.plain)
+                } else { Text("另外 \(n) 家也報導了") }
             }
             if c.followUp != nil { Badge(text: "跟進") }
         }

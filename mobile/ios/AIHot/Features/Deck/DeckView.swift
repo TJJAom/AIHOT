@@ -212,7 +212,7 @@ private struct DeckPage: View {
             }
 
             if let group = card.group, group.additionalSourceCount > 0 || group.reportCount > 1 {
-                Text("另外 \(max(group.additionalSourceCount, group.reportCount - 1)) 家也報道了")
+                Text("另外 \(max(group.additionalSourceCount, group.reportCount - 1)) 家也報導了")
                     .font(AppFont.ui(13, .medium)).foregroundStyle(palette.accent)
                     .padding(.top, 10)
             }
