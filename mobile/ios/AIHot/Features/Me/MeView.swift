@@ -17,17 +17,24 @@ struct MeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     ReadingStatsCard().id("me-top")
-                    favoritesSection
-                    appearanceSection
-                    speechSection
+                    favoritesSection.id("me-favorites")
+                    appearanceSection.id("me-appearance")
+                    speechSection.id("me-speech")
                     notificationSection
-                    aboutSection
+                    aboutSection.id("me-about")
                 }
                 .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
             }
             .onChange(of: signals.count(.me)) { _, _ in
                 withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo("me-top", anchor: .top) }
             }
+            #if DEBUG
+            .task {
+                guard let anchor = DebugScreen.anchor else { return }
+                try? await Task.sleep(for: .milliseconds(400))
+                proxy.scrollTo(anchor, anchor: .top)
+            }
+            #endif
         }
         .themedBackground()
         .rootChrome("我的")

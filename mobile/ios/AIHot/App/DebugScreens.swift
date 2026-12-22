@@ -7,7 +7,8 @@ import SwiftUI
 ///     xcrun simctl launch --terminate-running-process booted com.dayacre.aihot \
 ///         -debug.screen themes -theme.id aurora -debug.seed YES -debug.speech YES
 ///
-/// - `-debug.screen <名稱>`：見下面的 case（item／story／topic 另外用 `-debug.id` 給 id）。
+/// - `-debug.screen <名稱>`：見下面的 case（item／story／topic 可用 `-debug.id` 指定；不給就取目前站上的第一筆）。
+/// - `-debug.anchor <id>`：主題頁與「我的」開啟後直接捲到某一段。
 /// - `-theme.id <主題 id>`：UserDefaults 的啟動參數會蓋過已存的設定，可直接指定主題。
 /// - `-debug.seed YES`：塞示範的閱讀足跡與收藏（收藏取精選前四則，需要網路）。
 /// - `-debug.speech YES`：載入一份暫停中的示範播報佇列，任何畫面都看得到迷你播放列。
@@ -29,6 +30,9 @@ enum DebugScreen: String, Identifiable {
     static var wantsSeed: Bool { UserDefaults.standard.bool(forKey: "debug.seed") }
     static var wantsSpeech: Bool { UserDefaults.standard.bool(forKey: "debug.speech") || requested == .nowPlaying }
     static var wantsSpeak: Bool { UserDefaults.standard.bool(forKey: "debug.speak") }
+    /// `-debug.anchor <id>`：長頁面開啟後直接捲到某一段（主題頁：group-system／group-light／group-dark；
+    /// 「我的」：me-favorites／me-appearance／me-speech／me-about）。
+    static var anchor: String? { UserDefaults.standard.string(forKey: "debug.anchor") }
 
     /// 以 sheet 呈現的畫面。
     @ViewBuilder

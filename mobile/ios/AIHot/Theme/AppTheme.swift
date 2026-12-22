@@ -273,8 +273,9 @@ final class ThemeStore {
         themeID = defaults.string(forKey: Self.key) ?? AppTheme.default.id
         let saved = defaults.double(forKey: Self.fontKey)
         fontScale = saved == 0 ? 1.0 : saved
-        let accent = defaults.object(forKey: Self.accentKey) as? Int
-        customAccent = accent.map { UInt32(truncatingIfNeeded: $0) & 0xFFFFFF } ?? 0x176B75
+        // integer(forKey:) 連字串形式的數字也讀得到（啟動參數給的值是字串）；沒存過時用日耕的青綠。
+        let hasAccent = defaults.object(forKey: Self.accentKey) != nil
+        customAccent = hasAccent ? UInt32(truncatingIfNeeded: defaults.integer(forKey: Self.accentKey)) & 0xFFFFFF : 0x176B75
         customBase = defaults.string(forKey: Self.baseKey).flatMap(AppTheme.CustomBase.init(rawValue:)) ?? .paper
         customTinted = defaults.object(forKey: Self.tintKey) as? Bool ?? true
     }

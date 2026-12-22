@@ -199,7 +199,16 @@ struct RootTabView: View {
     #if DEBUG
     /// 只在 Debug 建置：依啟動參數直接開到指定畫面（見 DebugScreens.swift）。
     private func openDebugScreen(_ screen: DebugScreen) async {
-        let id = UserDefaults.standard.string(forKey: "debug.id") ?? ""
+        var id = UserDefaults.standard.string(forKey: "debug.id") ?? ""
+        if id.isEmpty {
+            // 沒指定 id：取目前站上的第一筆，畫面才有真的內容。
+            switch screen {
+            case .item: id = (try? await APIClient.shared.timeline())?.cards.first?.item.id ?? ""
+            case .story: id = (try? await APIClient.shared.hot())?.entries.first?.story.publicId ?? ""
+            case .topic: id = (try? await APIClient.shared.topics())?.topics.first?.slug ?? ""
+            default: break
+            }
+        }
         switch screen {
         case .featured, .deck: tab = .featured
         case .all: tab = .all

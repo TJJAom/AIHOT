@@ -13,6 +13,19 @@ struct ThemePickerView: View {
     ]
 
     var body: some View {
+        ScrollViewReader { proxy in
+            content
+            #if DEBUG
+                .task {
+                    guard let anchor = DebugScreen.anchor else { return }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    proxy.scrollTo(anchor, anchor: .top)
+                }
+            #endif
+        }
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 CustomThemeSection()
@@ -38,6 +51,7 @@ struct ThemePickerView: View {
                             }
                         }
                     }
+                    .id("group-\(group.appearance.rawValue)")
                 }
             }
             .padding(16)
