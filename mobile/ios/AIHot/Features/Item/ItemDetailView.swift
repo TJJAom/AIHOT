@@ -13,8 +13,9 @@ struct ItemDetailView: View {
     @Environment(ThemeStore.self) private var themeStore
     @Environment(ReadingQueue.self) private var queue
     @Environment(SpeechPlayer.self) private var speech
-    let itemID: String
 
+    /// 正在看的這一篇，一開始是點進來的那一篇。「接著讀」在原地換成下一篇，連看幾篇之後，返回一次就回到列表。
+    @State private var itemID: String
     @State private var state: LoadState<SiteItemDetail> = .idle
     @State private var blocks: [HTMLBlock] = []
     @State private var readingMinutes = 0
@@ -22,6 +23,8 @@ struct ItemDetailView: View {
     @State private var showReading = false
     @State private var shareCard: ShareCardContent?
     @State private var progress = ReadProgress()
+
+    init(itemID: String) { _itemID = State(initialValue: itemID) }
 
     private var speechSource: String { "item:\(itemID)" }
 
@@ -33,7 +36,7 @@ struct ItemDetailView: View {
             case let .failed(error):
                 ErrorStateView(error: error) { await load() }
             case let .loaded(item):
-                content(item)
+                content(item).id(item.id)
             }
         }
         .themedBackground()
@@ -82,19 +85,23 @@ struct ItemDetailView: View {
 
     private func load() async {
         guard state.value == nil else { return }
+        let id = itemID
         state = .loading
         do {
-            let item = try await APIClient.shared.item(id: itemID)
+            let item = try await APIClient.shared.item(id: id)
             var parsed: [HTMLBlock] = []
             if let html = item.body?.zh, item.hasReadableBody {
                 let base = AppConfig.apiBaseURL
                 parsed = await Task.detached(priority: .userInitiated) { HTMLBlockParser.parse(html, baseURL: base) }.value
             }
+            // 還在讀的時候已經換到下一篇：這一份不用了。
+            guard id == itemID else { return }
             blocks = parsed
             readingMinutes = ReadingMath.minutes(characters: (item.summary?.count ?? 0) + parsed.reduce(0) { $0 + $1.characterCount })
             state = .loaded(item)
             readStore.markRead(item.id, category: item.category)
         } catch {
+            guard id == itemID else { return }
             state = .failed(error)
         }
     }
@@ -102,6 +109,14 @@ struct ItemDetailView: View {
     /// 接著讀：使用者剛才那份列表裡的下一篇，先找還沒讀過的。
     private func nextEntry(after id: String) -> ReadingQueue.Entry? {
         queue.next(after: id) { !readStore.ids.contains($0.id) } ?? queue.next(after: id)
+    }
+
+    private func open(_ next: ReadingQueue.Entry) {
+        withAnimation(.easeInOut(duration: 0.25)) {
+            state = .loading
+            progress.value = 0
+            itemID = next.id
+        }
     }
 
     @ViewBuilder
@@ -269,14 +284,15 @@ struct ItemDetailView: View {
             }
 
             if let next = nextEntry(after: item.id) {
-                NavigationLink(value: Route.item(id: next.id)) { nextRow(next) }
+                Button { open(next) } label: { nextRow(next) }
                     .buttonStyle(.pressable)
                     .padding(.top, 10)
                     .accessibilityLabel("接著讀：\(next.title)")
             }
         }
-        .padding(.top, 36)
+        .padding(.top, 28)
         .overlay(alignment: .top) { Rectangle().fill(palette.line).frame(height: 1) }
+        .padding(.top, 24)
     }
 
     /// 最底下的「接著讀」。
@@ -354,7 +370,8 @@ private extension View {
     @ViewBuilder func trackingReadProgress(_ progress: ReadProgress) -> some View {
         if #available(iOS 18, *) {
             onScrollGeometryChange(for: CGFloat.self) { geo in
-                let distance = geo.contentSize.height - geo.containerSize.height + geo.contentInsets.top + geo.contentInsets.bottom
+                // containerSize 不含導覽列與分頁列的內距（iOS 27 實測）；再加一次內距的話，捲到底只會走到八成多。
+                let distance = geo.contentSize.height - geo.containerSize.height
                 guard distance > 40 else { return 0 }
                 let ratio = (geo.contentOffset.y + geo.contentInsets.top) / distance
                 return (min(1, max(0, ratio)) * 200).rounded() / 200

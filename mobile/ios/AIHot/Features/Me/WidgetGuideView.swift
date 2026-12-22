@@ -10,20 +10,13 @@ struct WidgetGuideView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                section("今日精選", note: "最新的精選，點一則直接打開。小、中、大三種。") {
-                    HomePreview(family: .systemSmall) { HeadlinesContent(entry: headlines, family: .systemSmall) }
-                    HomePreview(family: .systemMedium) { HeadlinesContent(entry: headlines, family: .systemMedium) }
-                    HomePreview(family: .systemLarge) { HeadlinesContent(entry: headlines, family: .systemLarge) }
+                WidgetShowcase(title: "今日精選", note: "最新的精選，點一則直接打開。") { family in
+                    HomePreview(family: family) { HeadlinesContent(entry: headlines, family: family) }
                 }
-                section("熱點榜", note: "過去 48 小時大家在討論什麼。小、中、大三種。") {
-                    HomePreview(family: .systemSmall) { HotContent(entry: hot, family: .systemSmall) }
-                    HomePreview(family: .systemMedium) { HotContent(entry: hot, family: .systemMedium) }
-                    HomePreview(family: .systemLarge) { HotContent(entry: hot, family: .systemLarge) }
+                WidgetShowcase(title: "熱點榜", note: "過去 48 小時大家在討論什麼。") { family in
+                    HomePreview(family: family) { HotContent(entry: hot, family: family) }
                 }
-                section("鎖定畫面", note: "放在時鐘下面，拿起手機就看得到。") {
-                    LockPreview { HeadlinesContent(entry: headlines, family: .accessoryRectangular) }
-                    LockPreview { HotContent(entry: hot, family: .accessoryRectangular) }
-                }
+                lockScreen
                 steps("加到主畫面", icon: "apps.iphone", lines: [
                     "長按主畫面的空白處，圖示開始晃動。",
                     "點左上角「編輯」，選「加入小工具」。",
@@ -50,16 +43,20 @@ struct WidgetGuideView: View {
         if let ranking = await ranking, !ranking.entries.isEmpty { hot = HotWidgetEntry(ranking) }
     }
 
-    private func section<Content: View>(_ title: String, note: String, @ViewBuilder previews: () -> Content) -> some View {
+    /// 鎖定畫面的幾種，一樣高，排成一列左右滑。
+    private var lockScreen: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(AppFont.ui(18, .bold)).foregroundStyle(palette.text)
-                Text(note).font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+                Text("鎖定畫面").font(AppFont.ui(18, .bold)).foregroundStyle(palette.text)
+                Text("放在時鐘下面，拿起手機就看得到。").font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
             }
             .padding(.horizontal, 16)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) { previews() }
-                    .padding(.horizontal, 16).padding(.vertical, 6)
+                HStack(spacing: 14) {
+                    LockPreview { HeadlinesContent(entry: headlines, family: .accessoryRectangular) }
+                    LockPreview { HotContent(entry: hot, family: .accessoryRectangular) }
+                }
+                .padding(.horizontal, 16)
             }
         }
     }
@@ -85,8 +82,43 @@ struct WidgetGuideView: View {
     }
 }
 
-/// 主畫面小工具的預覽：和 6.1 吋 iPhone 上實際的大小一樣。
+/// 一種主畫面小工具：右上角選大小，下面照實際的樣子畫出來。
+private struct WidgetShowcase<Preview: View>: View {
+    @Environment(\.palette) private var palette
+    let title: String
+    let note: String
+    var families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge]
+    @ViewBuilder let preview: (WidgetFamily) -> Preview
+    @State private var family: WidgetFamily = .systemMedium
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(AppFont.ui(18, .bold)).foregroundStyle(palette.text)
+                    Text(note).font(AppFont.ui(12.5)).lineSpacing(2).foregroundStyle(palette.text4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                PillTabs(items: families.map { ($0, Self.label($0)) }, selected: $family)
+            }
+            preview(family).frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private static func label(_ family: WidgetFamily) -> String {
+        switch family {
+        case .systemSmall: "小"
+        case .systemMedium: "中"
+        default: "大"
+        }
+    }
+}
+
+/// 主畫面小工具的預覽：和 6.1 吋 iPhone 上實際的大小一樣，螢幕比較窄就跟著縮。
 private struct HomePreview<Content: View>: View {
+    @Environment(\.palette) private var palette
     @Environment(\.colorScheme) private var scheme
     let family: WidgetFamily
     @ViewBuilder let content: () -> Content
@@ -103,12 +135,14 @@ private struct HomePreview<Content: View>: View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         content()
             .padding(16)
-            .frame(width: size.width, height: size.height)
+            .frame(maxWidth: size.width)
+            .frame(height: size.height)
             .clipShape(shape)
             .background {
                 shape.fill(WidgetColors(scheme).background)
                     .shadow(color: .black.opacity(scheme == .dark ? 0.4 : 0.12), radius: 6, y: 2)
             }
+            .overlay(shape.strokeBorder(palette.line, lineWidth: 1))
             .allowsHitTesting(false)
             .accessibilityElement(children: .combine)
     }

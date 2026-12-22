@@ -283,7 +283,7 @@ struct FeedEnd: View {
     }
 }
 
-/// 首頁頂端的熱點榜：紅點、彩色名次、標題、臉譜與熱度（網頁版 HotTopics）。
+/// 首頁頂端的熱點榜：紅點、彩色名次、標題、臉譜、熱度與升降（網頁版 HotTopics）。
 struct HotTopicsPanel: View {
     @Environment(\.palette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -329,23 +329,26 @@ struct HotTopicsPanel: View {
     }
 
     private func row(_ i: Int, _ e: HotStripEntry) -> some View {
-        HStack(spacing: 12) {
+        let heat = Int(e.heat.rounded())
+        return HStack(spacing: 10) {
             Text("\(e.rank)")
                 .font(.system(size: 15, weight: .black)).monospacedDigit()
                 .foregroundStyle(HotRank.color(i, palette))
-                .frame(width: 20)
+                .frame(width: 18)
+            // 手機上一行就這麼寬，位置盡量讓給標題：來源最多露兩個，全部的在「完整榜單」。
             Text(e.title).font(AppFont.ui(14.5, .semibold)).foregroundStyle(palette.text).lineLimit(1)
-            Spacer(minLength: 8)
-            Faces(participants: e.participants, total: e.participantCount)
-            HStack(spacing: 3) {
-                Text("\(Int(e.heat.rounded()))").font(AppFont.ui(13.5, .semibold)).monospacedDigit().foregroundStyle(palette.text2)
-                Text("熱度").font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Faces(participants: Array(e.participants.prefix(2)), total: 2)
+            HStack(spacing: 4) {
+                Text("\(heat)").font(AppFont.figure(14, .semibold)).foregroundStyle(palette.text2)
+                trend(e.trend).frame(width: 20)
             }
-            .frame(width: 56, alignment: .trailing)
-            trend(e.trend).frame(width: 14)
+            .frame(minWidth: 42, alignment: .trailing)
         }
         .frame(minHeight: 36)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("第 \(e.rank) 名，\(e.title)，熱度 \(heat)")
     }
 
     @ViewBuilder
@@ -353,7 +356,11 @@ struct HotTopicsPanel: View {
         switch t {
         case "up": Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.hot)
         case "down": Image(systemName: "arrow.down.right").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.text4)
-        case "new": Text("新").font(AppFont.ui(10.5, .semibold)).foregroundStyle(palette.accent).padding(.horizontal, 5).background(palette.accentSoft, in: Capsule())
+        case "new":
+            Text("新").font(AppFont.ui(10.5, .semibold)).foregroundStyle(palette.accent)
+                .padding(.horizontal, 4).padding(.vertical, 2)
+                .background(palette.accentSoft, in: Capsule())
+                .fixedSize()
         case "flat": Image(systemName: "minus").font(.system(size: 11, weight: .bold)).foregroundStyle(palette.text4)
         default: EmptyView()
         }
