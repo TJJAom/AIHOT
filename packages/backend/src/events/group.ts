@@ -21,7 +21,7 @@ import { beijingDate, beijingMidnight } from "@aihot/contracts/time";
 import { sql, type Db, type Tx } from "../db.ts";
 import { newShortId, newUuid } from "../lib/ids.ts";
 import { chatJson } from "../providers/llm.ts";
-import { completeReceipt, failedReceiptId, failureKind } from "../providers/receipts.ts";
+import { completeReceipt, failedReceiptId, failureKind, ProviderRejectedError } from "../providers/receipts.ts";
 import { embeddingsAvailable } from "../providers/embeddings.ts";
 import { isHistorical, newsCondition } from "../content/materials.ts";
 import { enqueue, QUEUES, shutdownSignal } from "../jobs/queue.ts";
@@ -262,10 +262,11 @@ export async function groupArticle(articleId: string, opts: GroupOptions = {}): 
     return result;
   } catch (error) {
     // A late failed model call must not undo an editor's completed decision, or a fact already
-    // committed before an optional downstream operation failed. Shutdown, budget waits and an unbilled
-    // provider outage (every route rejected the request as retryable) leave work pending for the repair sweep.
+    // committed before an optional downstream operation failed. Shutdown, budget waits, a spent account and an
+    // unbilled provider outage (every route rejected the request as retryable) leave work pending for the repair sweep.
     const kind = failureKind(error);
-    const waiting = shutdownSignal.signal.aborted || kind === "budget" || kind === "outage";
+    const waiting = shutdownSignal.signal.aborted || kind === "budget" || kind === "outage"
+      || (error instanceof ProviderRejectedError && error.spendingRefused);
     await sql`UPDATE articles SET grouping_status = ${waiting ? 'pending' : 'failed'},
       grouped_at = NULL, grouping_receipt_id = ${failedReceiptId(error)}, grouping_error = ${String(error).slice(0, 2000)}
       WHERE id = ${articleId} AND revision = ${revision} AND grouping_status <> 'complete' AND ${!(error instanceof GroupingSupersededError)}`;

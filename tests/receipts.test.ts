@@ -67,6 +67,26 @@ test("429 distinguishes documented spending refusals from request and token rate
   }
 });
 
+// Anthropic answers a spent account with 400 or 429, in the same shape as a malformed request or a throttle.
+test("an Anthropic spending limit is the account's refusal, an ordinary invalid request is not", () => {
+  const cases: [number, string, string, boolean][] = [
+    [400, "invalid_request_error", "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.", true],
+    [400, "invalid_request_error", "You have reached your specified workspace API usage limits. You will regain access on 2027-01-01 at 00:00 UTC.", true],
+    [400, "invalid_request_error", "Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.", true],
+    [429, "rate_limit_error", "You have reached your API usage limits: access resumes next month.", true],
+    [400, "invalid_request_error", "messages.0.content: text about \"You have reached your specified API usage limits\" is invalid", false],
+    [400, "invalid_request_error", "prompt is too long: 210000 tokens > 200000 maximum", false],
+    [429, "rate_limit_error", "This request would exceed your organization's rate limit of 50,000 input tokens per minute.", false],
+  ];
+  for (const [status, type, message, spent] of cases) {
+    assert.throws(() => assertAccepted("llm", status, JSON.stringify({ type: "error", error: { type, message } })), (error: unknown) => {
+      assert.ok(error instanceof ProviderRejectedError);
+      assert.deepEqual([error.accessRefused, error.spendingRefused], [spent, spent], message);
+      return true;
+    });
+  }
+});
+
 test("the migrations seed a budget for every paid service", async () => {
   const rows = await sql<{ service: string }[]>`SELECT service FROM budgets`;
   const services = new Set(rows.map((r) => r.service));

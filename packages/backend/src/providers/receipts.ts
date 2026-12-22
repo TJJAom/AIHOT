@@ -39,11 +39,14 @@ export class ProviderRejectedError extends Error {
   readonly status: number | null;
   readonly retryable: boolean;
   readonly accessRefused: boolean;
-  constructor(message: string, status: number | null, retryable: boolean, accessRefused = false) {
+  /** The account cannot pay: every request is refused, whatever it asks (providerSpendingRefused). */
+  readonly spendingRefused: boolean;
+  constructor(message: string, status: number | null, retryable: boolean, accessRefused = false, spendingRefused = false) {
     super(message);
     this.status = status;
     this.retryable = retryable;
     this.accessRefused = accessRefused;
+    this.spendingRefused = spendingRefused;
   }
 }
 
@@ -104,14 +107,20 @@ function rejectionDetail(body: string): { code: string; message: string } {
 // Codes from the vendors' references: https://help.aliyun.com/en/model-studio/error-code,
 // https://docs.bigmodel.cn/cn/api/api-code, https://help.openai.com/en/articles/5955604-troubleshooting-api-rate-limits-and-429-errors,
 // https://github.com/anomalyco/opencode/blob/8c173a8f3805d8e749d44311054b07e37a1b2ce1/packages/ai/src/provider-error.ts (GoUsageLimitError).
+// Anthropic words a spent account as an ordinary invalid request (400) or rate limit (429), told apart only by its
+// message: https://platform.claude.com/docs/en/api/errors. Seen in production 2026-12-22.
+const ANTHROPIC_SPENT = /^You have reached your (?:specified )?(?:workspace )?API usage limits\b|^Your credit balance is too low\b/;
+
 /** Account or spending refusals, shared by live requests and their saved alert evidence. */
 export function providerAccessRefused(service: string, error: string): boolean {
   const http = /(?:^| )HTTP (\d{3})(?:: ?| )([\s\S]*)$/.exec(error);
   if (!http) return false;
   const status = Number(http[1]);
   if ([401, 402, 403].includes(status)) return true;
-  if (status !== 429) return false;
+  if (status !== 400 && status !== 429) return false;
   const { code, message } = rejectionDetail(http[2]!);
+  if (ANTHROPIC_SPENT.test(message)) return true;
+  if (status === 400) return false;
   if (["GoUsageLimitError", "FreeUsageLimitError", "CreditLimitExceeded", "credit_balance_exhausted", "organization_usage_limit_exceeded", "organization_spend_limit_exceeded", "project_spend_limit_exceeded"].includes(code)) return true;
   if (service === "zhipu" && ["1113", "1308", "1309", "1310", "1311", "1314", "1315", "1316", "1317", "1318", "1319", "1320", "1321"].includes(code)) return true;
   if (service === "dashscope") {
@@ -133,7 +142,7 @@ export function providerSpendingRefused(service: string, error: string): boolean
   if (!http) return false;
   const status = Number(http[1]);
   if (status === 402) return true;
-  if (status !== 429) return false;
+  if (status !== 400 && status !== 429) return false;
   return providerAccessRefused(service, error);
 }
 
@@ -145,7 +154,7 @@ export function assertAccepted(service: string, status: number, body: string): v
   const detail = code ? JSON.stringify({ code, message: message.slice(0, 500) }) : body.slice(0, 500);
   const error = `${service} HTTP ${status}: ${detail}`;
   const accessRefused = providerAccessRefused(service, error);
-  throw new ProviderRejectedError(error, status, status >= 500 || (status === 429 && !accessRefused), accessRefused);
+  throw new ProviderRejectedError(error, status, status >= 500 || (status === 429 && !accessRefused), accessRefused, providerSpendingRefused(service, error));
 }
 
 export interface CallOutcome {
@@ -308,7 +317,7 @@ export async function paidRequest(req: ReceiptRequest, call: () => Promise<CallO
   } catch (error) {
     // The same classification the alert layer uses, narrowed to what no later request can avoid: an
     // account/spending refusal (not a throttle or a private resource) also stops new calls to the service.
-    const spendingRefused = error instanceof ProviderRejectedError && providerSpendingRefused(req.service, error.message);
+    const spendingRefused = error instanceof ProviderRejectedError && error.spendingRefused;
     const status = error instanceof ProviderRejectedError ? "failed" : "unknown";
     // "unknown": the request may have reached the provider (timeout, reset): do not re-send automatically.
     const message = (error instanceof ProviderRejectedError ? error.message : String(error)).slice(0, 2000);

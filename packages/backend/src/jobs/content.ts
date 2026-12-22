@@ -10,7 +10,7 @@ import { extractArticleBody, pageFetchable } from "../content/extract.ts";
 import { analyzeArticle } from "../editorial/analyze.ts";
 import { isHistorical } from "../content/materials.ts";
 import { publishArticle } from "../publication/publish.ts";
-import { BudgetExceededError, failedReceiptId, failureKind } from "../providers/receipts.ts";
+import { BudgetExceededError, failedReceiptId, failureKind, PROVIDER_STOP_SECONDS, ProviderRejectedError } from "../providers/receipts.ts";
 import { readsWhole } from "../sources/uses.ts";
 import { enqueue, QUEUES, shutdownSignal, work } from "./queue.ts";
 
@@ -176,9 +176,10 @@ async function afterFailure(articleId: string, revision: number, error: unknown)
   if (shutdownSignal.signal.aborted) throw error;
   const message = String(error instanceof Error ? error.message : error).slice(0, 500);
   const kind = failureKind(error);
-  if (kind === "busy" || kind === "budget") {
-    // Not the article's fault: the same request is in flight, or the budget window is full.
-    const seconds = error instanceof BudgetExceededError ? error.retryAfterSeconds : 60;
+  const spent = error instanceof ProviderRejectedError && error.spendingRefused;
+  if (kind === "busy" || kind === "budget" || spent) {
+    // Not the article's fault: the same request is in flight, the budget window is full, or the account is spent.
+    const seconds = spent ? PROVIDER_STOP_SECONDS : error instanceof BudgetExceededError ? error.retryAfterSeconds : 60;
     const retryAt = new Date(Date.now() + seconds * 1000);
     await sql`UPDATE articles SET processing_state = 'new', processing_error = ${message}, processing_retry_at = ${retryAt}, processing_queued_at = NULL
               WHERE id = ${articleId} AND revision = ${revision}`;

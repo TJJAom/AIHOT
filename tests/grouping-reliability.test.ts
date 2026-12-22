@@ -192,6 +192,8 @@ test("primary timeout continues through the backup; two timeouts wait for releas
 /** The sweep's jobs, queued a minute ago: the fetch's `start_after <= now` holds even when the VM's clock steps back (on the CI VMs by as much as 0.4 s). */
 const queuedMinuteAgo = () => sql`UPDATE pgboss.job SET start_after = start_after - interval '1 minute' WHERE name = ${QUEUES.group} AND state = 'created'`;
 
+const SPENT_ACCOUNT = { type: "error", error: { type: "invalid_request_error", message: "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC." } };
+
 /** Ways a grouping attempt can fail to reach any model: each runs the attempt while it lasts. */
 const waits: Record<string, (attempt: () => Promise<unknown>) => Promise<void>> = {
   "a spent budget": async (attempt) => {
@@ -214,6 +216,17 @@ const waits: Record<string, (attempt: () => Promise<unknown>) => Promise<void>> 
     finally {
       globalThis.fetch = realFetch;
       await sql`DELETE FROM settings WHERE key LIKE 'model.circuit.%'`;
+    }
+  },
+  "a spent account": async (attempt) => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => [provider.url, embeddings.url].some((url) => String(input).startsWith(url))
+      ? new Response(JSON.stringify(SPENT_ACCOUNT), { status: 400, headers: { "content-type": "application/json" } })
+      : realFetch(input, init);
+    try { await assert.rejects(attempt(), /usage limits/); }
+    finally {
+      globalThis.fetch = realFetch;
+      await sql`DELETE FROM settings WHERE key LIKE 'provider.stop.%' OR key LIKE 'model.circuit.%'`;
     }
   },
 };

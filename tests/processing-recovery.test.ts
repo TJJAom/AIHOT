@@ -17,6 +17,7 @@ const T = tag();
 const SOURCE = `recovery-${T}`;
 let original = true;
 let refuseScore = true;
+let spentAccount = false;
 const calls: string[] = [];
 let heldFailure: { input: string; asked: ReturnType<typeof gate<void>>; release: ReturnType<typeof gate<void>> } | null = null;
 const provider = await stub(async (_hit, request) => {
@@ -25,6 +26,7 @@ const provider = await stub(async (_hit, request) => {
     await heldFailure.release.promise;
     return new Reply(400, { error: "old revision refused" });
   }
+  if (spentAccount) return new Reply(400, { type: "error", error: { type: "invalid_request_error", message: "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC." } });
   const step = analysisStep(request.body);
   calls.push(step);
   if (step === "score" && refuseScore) {
@@ -179,6 +181,22 @@ test("a temporary provider failure resumes the manual evaluation instead of rein
   assert.equal((await sql`SELECT selection_candidate FROM publications WHERE article_id=${id}`)[0]!.selection_candidate, true);
   assert.equal(calls.filter((s) => s === "prefilter").length, 2, "one original and one manual prefilter; recovery buys neither again");
   assert.equal(calls.filter((s) => s === "structure").length, 1, "the paid structure response survives the score failure");
+});
+
+// Failure mode (2026-12-22): the monthly spending limit marked each article failed, so none came back once it was raised.
+test("a spent account leaves the article waiting, and it is processed once the account can pay", async () => {
+  const id = await article("spent-account");
+  original = true;
+  spentAccount = true;
+  try {
+    assert.equal((await processArticle(id)).state, "waiting");
+  } finally {
+    spentAccount = false;
+    await sql`DELETE FROM settings WHERE key LIKE 'provider.stop.%'`;
+  }
+  const [waiting] = await sql`SELECT processing_state, processing_attempts, processing_retry_at > now() AS later FROM articles WHERE id=${id}`;
+  assert.deepEqual({ ...waiting }, { processing_state: "new", processing_attempts: 0, later: true });
+  assert.equal((await processArticle(id)).state, "block");
 });
 
 // Failure modes: an old paid call can fail after a new material revision has already finished;
