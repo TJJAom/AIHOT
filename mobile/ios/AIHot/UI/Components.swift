@@ -636,7 +636,8 @@ struct RootHeader<Trailing: View>: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
-            trailing()
+            // 螢幕窄的時候先縮小字，不擠壓右邊的工具。
+            trailing().layoutPriority(1)
         }
         .padding(.horizontal, 16)
         .frame(height: 46)
