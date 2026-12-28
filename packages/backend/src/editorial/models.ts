@@ -6,7 +6,7 @@ import { READER_WORDING } from "@aihot/industry/wording";
 import { DEFAULTS } from "@aihot/site/models";
 import { sql } from "../db.ts";
 import { serverModules } from "../modules.ts";
-import { MODELS } from "../providers/llm.ts";
+import { backupReady, MODELS } from "../providers/llm.ts";
 
 export interface Capability {
   /** The step's name on the admin page, with an explanation in full-width brackets if it needs one; alerts use the name alone. */
@@ -52,7 +52,7 @@ export async function stepsOnService(service: string, models?: ReadonlySet<strin
     .filter(([key, c]) => {
       if (c.idle?.()) return false;
       const primary = current[key]!.model;
-      return [primary, fallbackModelFor(key, primary)].some(key => {
+      return [primary, fallbackModelFor(key, primary), primary === "default" && backupReady() ? "backup" : undefined].some(key => {
         const model = key && MODELS[key];
         return model && model.service === service && (!models || models.has(model.model));
       });

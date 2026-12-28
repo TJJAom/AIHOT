@@ -20,6 +20,13 @@ services:
       LLM_REASONING_TOKENS: "0"
       LLM_JSON_MODE: "false"
       LLM_VISION: "false"
+      # 備援：Claude 的額度用完、金鑰被拒或每日上限到了，自動改用 OpenAI；恢復後自動換回來。
+      # 金鑰為 .env 的 OPENAI_API_KEY，留空就沒有備援。
+      LLM_BACKUP_BASE_URL: https://api.openai.com/v1
+      LLM_BACKUP_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_BACKUP_MODEL: gpt-6-luna
+      LLM_BACKUP_EXTRA_JSON: '{"reasoning_effort":"none"}'
+      LLM_BACKUP_JSON_MODE: "true"
       PREFILTER_MODEL: default
       SCORE_MODEL: default
       UNDERSTAND_MODEL: default

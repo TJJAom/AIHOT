@@ -1,6 +1,6 @@
 // Seeds a fresh site from the industry pack: the demo sources (industry/sources.json, only the ones not
 // there yet, so admin edits are never undone). Topics need no seeding: they are read from industry/topics.json.
-// Re-runnable:  node --env-file=.env scripts/seed.ts
+// Also the spare model's request budget. Re-runnable:  node --env-file=.env scripts/seed.ts
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "@aihot/backend/config";
@@ -36,5 +36,8 @@ for (const s of sources) {
     ON CONFLICT (id) DO NOTHING RETURNING id`;
   added += inserted.length;
 }
+// 備援模型（LLM_BACKUP_*）自己的用量上限：接手時也不會無限制花錢。已有的不動，後臺改過的值會留著。
+await sql`INSERT INTO budgets (service, per_minute, per_hour, per_day, note)
+          VALUES ('llm-backup', 60, 1500, 5000, '備援模型呼叫上限（預設模型額度用完時接手）') ON CONFLICT (service) DO NOTHING`;
 console.log(`sources: ${added} added, ${sources.length - added} already there`);
 await closeDb();

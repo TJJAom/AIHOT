@@ -8,7 +8,7 @@ import { PRESETS } from "@aihot/site/models";
 import { config, credential } from "../config.ts";
 import { sha256 } from "../lib/ids.ts";
 import {
-  assertAccepted, failureKind, logicalKeyFor, ModelOutputError, ModelUnavailableError, paidRequest, ProviderRejectedError, receiptState, rejectReceivedResponse,
+  assertAccepted, failureKind, logicalKeyFor, ModelOutputError, ModelUnavailableError, paidRequest, ProviderRejectedError, quotaSpent, receiptState, rejectReceivedResponse,
   type ReceiptRequest,
 } from "./receipts.ts";
 import { enterModelCircuit, recordModelHealth, type CircuitPermit } from "./circuit.ts";
@@ -42,9 +42,19 @@ export const MODELS: Record<string, ModelSpec> = {
     get jsonMode() { return process.env.LLM_JSON_MODE !== "false"; },
     get vision() { return process.env.LLM_VISION === "true"; },
   },
+  // 備援：預設模型的額度用完時接手（見 chatJson）。另一家服務商、自己的金鑰與自己的用量上限。
+  backup: {
+    key: "backup", service: "llm-backup", baseUrlEnv: "LLM_BACKUP_BASE_URL", apiKeyEnv: "LLM_BACKUP_API_KEY",
+    get model() { return process.env.LLM_BACKUP_MODEL ?? ""; },
+    get extra() { return extraFromEnv(process.env.LLM_BACKUP_EXTRA_JSON); },
+    get jsonMode() { return process.env.LLM_BACKUP_JSON_MODE !== "false"; },
+  },
   // The pack's named presets, each with its own address and key.
   ...Object.fromEntries(Object.entries(PRESETS).map(([key, preset]) => [key, { key, ...preset }])),
 };
+
+/** 備援的位址、金鑰、模型都填了才算有備援；少一項就和沒有備援時一樣。 */
+export const backupReady = () => Boolean(credential("models", "LLM_BACKUP_BASE_URL") && credential("models", "LLM_BACKUP_API_KEY") && process.env.LLM_BACKUP_MODEL);
 
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
@@ -194,7 +204,7 @@ const FAILOVER_TIMEOUT_MS = 30_000;
  * followed by a second paid request.
  */
 export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): Promise<ChatJsonResult<z.infer<S>>> {
-  if (!opts.fallbackModel) return chatOnce(opts);
+  if (!opts.fallbackModel) return opts.model === "default" && backupReady() ? chatWithSpareAccount(opts) : chatOnce(opts);
   const backupOpts = { ...opts, model: opts.fallbackModel };
   const fallbackFor = logicalKeyFor(requestFor(opts, MODELS[opts.model]!).request);
   const saved = await receiptState(requestFor(backupOpts, MODELS[opts.fallbackModel]!).request);
@@ -206,6 +216,29 @@ export async function chatJson<S extends z.ZodType>(opts: ChatJsonOptions<S>): P
     const kind = failureKind(error);
     if (kind !== "unknown" && kind !== "outage") throw error;
     return chatOnce(backupOpts, true, fallbackFor);
+  }
+}
+
+/**
+ * 預設模型的帳號額度用完、金鑰被拒，或本站每日上限到了，由備援接手。額度用完的那家每 15 分鐘會再試一次
+ * （PROVIDER_STOP_SECONDS），能用就自動換回來。短暫的忙線、逾時不換：換模型會讓評分標準跟著變，等一下就好。
+ */
+async function chatWithSpareAccount<S extends z.ZodType>(opts: ChatJsonOptions<S>): Promise<ChatJsonResult<z.infer<S>>> {
+  const backupOpts = { ...opts, model: "backup" };
+  const fallbackFor = logicalKeyFor(requestFor(opts, MODELS.default!).request);
+  const saved = await receiptState(requestFor(backupOpts, MODELS.backup!).request);
+  if (saved && saved !== "failed") return chatOnce(backupOpts, false, fallbackFor);
+  try {
+    return await chatOnce(opts);
+  } catch (error) {
+    if (!quotaSpent(error)) throw error;
+    try {
+      return await chatOnce(backupOpts, false, fallbackFor);
+    } catch (backupError) {
+      // 兩邊都不能用：照原本那家的情況等待，不把文章記成失敗。
+      if (quotaSpent(backupError) || failureKind(backupError) === "budget") throw error;
+      throw backupError;
+    }
   }
 }
 

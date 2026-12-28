@@ -35,6 +35,8 @@ docker compose @compose ps -a
 
 `worker` 的 `automation` profile 只使用 CPU（1 核、2 GiB 記憶體；記憶體加 swap 總上限同為 2 GiB，不額外提供 swap），沒有 GPU 裝置或模型服務依賴。Compose 僅在 worker 將 `COLLECT_ENABLED`、`MODEL_CALLS_ENABLED` 設為 true，指定 `https://api.openai.com/v1`、`gpt-6-luna`、非推理與 JSON 文字模式，金鑰由根目錄 `.env` 的 `OPENAI_API_KEY` 提供。API 保持 `.env` 兩個安全閥 false；原先本機模型設定不必覆蓋。其他付費模型、向量、Jina、SocialData、Dajiala 金鑰與外部推送開關在此 worker 關閉。後台模型覆寫優先於環境變數，啟動前須核對各步驟皆使用 default；本站具名模型目前未設定付費 fallback 配對。
 
+**備援模型（2026-12-29）**：平常用 Claude `claude-haiku-5-5`（`.env` 的 `ANTHROPIC_API_KEY`）。帳號額度用完、金鑰被拒或本站每日上限到了，自動改用 OpenAI `gpt-6-luna`（`.env` 的 `OPENAI_API_KEY`），同時照常告警。Claude 每 15 分鐘會再試一次，能用就自動換回來。短暫忙線或逾時不換。備援的上限是 `budgets` 表的 `llm-backup`（每日 5,000 次）。改金鑰後要重建 worker：`docker compose --project-directory . -f docker-compose.yml -f deploy/compose.rtx.yml up -d worker`。
+
 第一次啟用前，由管理者備份資料庫，核對既有 18 來源、候選與已存文章一致，再於交易內設定來源初始化標記及固定出版日起點，避免首輪只匯入 8 篇或重新抓舊歷史。台灣 2026-11-03 零時的包含式起點，使用既有嚴格大於規則 `publishedAfter=2026-11-02T15:59:59.999Z`；不偽造成功採集時間或 RSS 快取驗證值。這是一次性資料接續操作，重啟時不要重設游標。
 
 ```powershell

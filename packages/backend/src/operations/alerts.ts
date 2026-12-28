@@ -25,6 +25,7 @@ import { backupConfigured } from "./backup.ts";
 import { GROUPING_WARN_AFTER_MS, waitingSelectedNews } from "./grouping.ts";
 import { upstreamFindings } from "../media/upstream.ts";
 import { serverModules } from "../modules.ts";
+import { backupReady } from "../providers/llm.ts";
 import { awaitingRelease, providerAccessRefused } from "../providers/receipts.ts";
 import { SOURCE_PROBLEMS, sourceHealth } from "../sources/health.ts";
 
@@ -310,12 +311,14 @@ async function moduleFollowUps(now: number): Promise<Finding[]> {
 
 /** Current routing describes possible impact; recent failed calls do not prove every step has stopped. */
 async function modelStops(service: string, models?: ReadonlySet<string>): Promise<string> {
+  if (service === "llm" && backupReady()) return "已自動改用備援模型，整理不中斷；備援的額度也用完才會停";
   const steps = await stepsOnService(service, models);
   return steps.length ? `${steps.join("、")}可能受影響` : "當前沒有處理步驟使用這家模型服務";
 }
 /** `stops` is for the services that are not models; a model service's follows from the steps that use it. */
 const PROVIDERS: Record<string, { name: string; where: string; stops?: string }> = {
   llm: { name: "預設模型服務", where: "模型服務商的控制檯" },
+  "llm-backup": { name: "備援模型服務", where: "備援模型服務商的控制檯" },
   zhipu: { name: "智譜", where: "智譜開放平台" },
   dashscope: { name: "阿里雲百鍊", where: "阿里雲百鍊控制檯" },
   deepseek: { name: "DeepSeek", where: "DeepSeek 開放平台" },

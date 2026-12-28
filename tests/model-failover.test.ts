@@ -150,3 +150,53 @@ test("429 account refusals stop at the primary while temporary throttling can us
   assert.equal((await chatJson({ ...opts, subject: `${opts.subject}-rate`, user: "rate-limited" })).model, "qwen3.8-flash");
   assert.equal(backup.hits(), calls + 1);
 });
+
+// The site's spare account (LLM_BACKUP_*): every step on the default model moves over when that account is
+// spent and moves back by itself; passing trouble waits instead of changing the scoring model.
+test("a spent default account hands every step to the spare one, and takes them back once it can pay", async () => {
+  const names = ["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "LLM_BACKUP_BASE_URL", "LLM_BACKUP_API_KEY", "LLM_BACKUP_MODEL"];
+  const previous = names.map((name) => [name, process.env[name]] as const);
+  const setModel = (model: string, spare: boolean) => Object.assign(process.env, { LLM_BASE_URL: `${primary.url}/v1`, LLM_API_KEY: "test-key", LLM_MODEL: model, LLM_BACKUP_BASE_URL: `${backup.url}/v1`, LLM_BACKUP_API_KEY: spare ? "test-key" : "", LLM_BACKUP_MODEL: "spare-model" });
+  const ask = (name: string) => chatJson({ ...request(`spare-${name}`), model: "default", fallbackModel: undefined });
+  const spent = () => new Reply(400, { type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } });
+  const [budget] = await sql`SELECT per_day FROM budgets WHERE service = 'llm'`;
+  try {
+    setModel(`main-${T}`, true);
+    primaryAnswer = spent;
+    const first = await ask("spent");
+    assert.equal(first.model, "backup");
+    const calls = primary.hits();
+    assert.equal((await ask("paused")).model, "backup");
+    assert.equal(primary.hits(), calls, "the spent account is not asked again during its pause");
+
+    await sql`UPDATE settings SET value = jsonb_set(value, '{until}', to_jsonb(now() - interval '1 second')) WHERE key LIKE 'provider.stop.llm:%'`;
+    primaryAnswer = () => answer("primary");
+    assert.equal((await ask("restored")).model, "default");
+    assert.equal((await ask("spent")).receiptId, first.receiptId, "the spare account's answer is not bought again");
+
+    primaryAnswer = () => new Reply(401, { error: { code: "expired_secret_key", message: "expired" } });
+    assert.equal((await ask("expired-key")).model, "backup");
+    await sql`UPDATE budgets SET per_day = 1 WHERE service = 'llm'`;
+    assert.equal((await ask("daily-cap")).model, "backup");
+    await sql`UPDATE budgets SET per_day = 0 WHERE service = 'llm'`;
+    await assert.rejects(ask("stopped-by-operator"), BudgetExceededError);
+    await sql`UPDATE budgets SET per_day = ${budget!.per_day} WHERE service = 'llm'`;
+
+    const spare = backup.hits();
+    primaryAnswer = () => new Reply(503, { error: "overloaded" });
+    await assert.rejects(ask("busy"), (error: unknown) => failureKind(error) === "outage");
+    primaryAnswer = () => new Reply(400, { error: "invalid input" });
+    await assert.rejects(ask("bad-input"), /400/);
+    assert.equal(backup.hits(), spare);
+
+    primaryAnswer = spent; backupAnswer = () => new Reply(429, { error: { code: "credit_balance_exhausted", message: "no credits" } });
+    await assert.rejects(ask("both-spent"), /credit balance is too low/);
+    await sql`DELETE FROM settings WHERE key LIKE 'provider.stop.%'`;
+    setModel(`main-${T}`, false);
+    await assert.rejects(ask("no-spare"), /credit balance is too low/);
+  } finally {
+    await sql`UPDATE budgets SET per_day = ${budget!.per_day} WHERE service = 'llm'`;
+    await sql`DELETE FROM settings WHERE key LIKE 'provider.stop.%'`;
+    for (const [name, value] of previous) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  }
+});

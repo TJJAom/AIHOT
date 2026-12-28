@@ -16,10 +16,12 @@ export const budgetMessage = (service: string, window: string) => `Budget for ${
 
 export class BudgetExceededError extends Error {
   readonly service: string;
+  readonly window: string;
   readonly retryAfterSeconds: number;
   constructor(service: string, window: string, retryAfterSeconds: number) {
     super(budgetMessage(service, window));
     this.service = service;
+    this.window = window;
     this.retryAfterSeconds = retryAfterSeconds;
   }
 }
@@ -84,6 +86,16 @@ export function failureKind(error: unknown): FailureKind {
   if (error instanceof ReceiptUnknownError) return "unknown";
   if (error instanceof ModelOutputError) return "unusable";
   return "other";
+}
+
+/**
+ * This account is of no use for now: it cannot pay, its key is refused, it is in the pause that follows
+ * such a refusal, or the site's own daily cap is reached. Windows that pass by themselves (minute, hour)
+ * and a budget set to 0 (an operator's stop) are not.
+ */
+export function quotaSpent(error: unknown): boolean {
+  if (error instanceof ProviderRejectedError) return error.accessRefused;
+  return error instanceof BudgetExceededError && (error.window === "provider" || error.window === "day");
 }
 
 /** The receipt a failed call leaves to look at: its unusable answer, or the request whose outcome is unknown. */
