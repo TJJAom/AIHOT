@@ -35,6 +35,14 @@ export async function pendingArticles(limit: number): Promise<Array<{ id: string
   return sql<{ id: string; old: boolean }[]>`SELECT p.article_id AS id, p.timeline_at < now() - interval '1 day' AS old ${pending()} ORDER BY p.timeline_at DESC, p.article_id DESC LIMIT ${limit}`;
 }
 
+/** 剛才用的那個模型帳號，每日用量上限還剩一半以上。 */
+export async function halfQuotaLeft(): Promise<boolean> {
+  const [row] = await sql<{ left: boolean }[]>`
+    SELECT (SELECT count(*) FROM receipt_attempts WHERE service = b.service AND origin = 'live' AND started_at > now() - interval '1 day') < b.per_day / 2 AS left
+    FROM budgets b WHERE b.service = (SELECT service FROM receipt_attempts WHERE service LIKE 'llm%' ORDER BY id DESC LIMIT 1)`;
+  return row?.left ?? true;
+}
+
 /** 等著標的篇數，和最近一次標好文章的時間。 */
 export async function waiting(): Promise<{ articles: number; last: Date | null }> {
   const [row] = await sql<{ articles: number; last: Date | null }[]>`SELECT count(*)::int AS articles, (SELECT max(updated_at) FROM glossary_articles) AS last ${pending()}`;

@@ -3,11 +3,11 @@ import { shutdownSignal } from "@aihot/backend/lib/shutdown";
 import { failureKind, quotaSpent } from "@aihot/backend/providers/receipts";
 import { annotate } from "./compose.ts";
 import { LookupError } from "./lookup.ts";
-import { loadArticle, loadTerms, pendingArticles, save, siteEvidence } from "./store.ts";
+import { halfQuotaLeft, loadArticle, loadTerms, pendingArticles, save, siteEvidence } from "./store.ts";
 
 /** 一輪最多做這麼久就收工，下一輪再從最新的文章做起。 */
 const ROUND_MS = 4 * 60_000;
-/** 一輪最多補幾篇舊文。補舊文和新文章的整理共用同一個帳號的每日用量上限，慢慢補，不能把新文章的額度用完。 */
+/** 一輪最多補幾篇舊文。補舊文和新文章的整理共用同一個帳號的每日用量上限，慢慢補，而且用到一半就停，另一半留給新文章。 */
 const OLD_PER_ROUND = 3;
 
 /** 模型或維基現在不能用，換一篇也一樣。結果不明的付費請求剛發生時帶著原因（cause），之前留下的沒有。 */
@@ -23,7 +23,7 @@ export async function markPending(limit = 40): Promise<{ marked: number; terms: 
   let marked = 0, added = 0, olds = 0;
   const errors: Error[] = [];
   for (const { id, old } of await pendingArticles(limit)) {
-    if (Date.now() > until || shutdownSignal.signal.aborted || (old && ++olds > OLD_PER_ROUND)) break;
+    if (Date.now() > until || shutdownSignal.signal.aborted || (old && (++olds > OLD_PER_ROUND || !(await halfQuotaLeft())))) break;
     try {
       const article = await loadArticle(id);
       if (!article) continue;

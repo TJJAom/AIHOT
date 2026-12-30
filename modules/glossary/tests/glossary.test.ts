@@ -202,6 +202,22 @@ test("模型或維基停掉時文章照常公開，恢復後接著標；結果�
   calls.length = 0;
 });
 
+test("補舊文只用每日用量的一半，新文章照常標", async () => {
+  model.pick = () => ({ terms: [pick("Etched", "company")], same: [] });
+  const old = await article("old", "Etched 的舊文章。", "三天前的事。");
+  await sql`UPDATE publications SET timeline_at = now() - interval '3 days' WHERE article_id = ${old}`;
+  const fresh = await article("fresh", "Etched 的新文章。", "今天的事。");
+  const [limit] = await sql<{ per_day: number }[]>`SELECT per_day FROM budgets WHERE service = 'llm'`;
+  await sql`UPDATE budgets SET per_day = 2 * (SELECT count(*) FROM receipt_attempts WHERE service = 'llm') WHERE service = 'llm'`;
+  assert.equal((await markPending()).marked, 1);
+  assert.equal((await terms(fresh))!.length, 1);
+  assert.equal(await terms(old), undefined);
+  await sql`UPDATE budgets SET per_day = ${limit!.per_day} WHERE service = 'llm'`;
+  await markPending();
+  assert.equal((await terms(old))!.length, 1);
+  calls.length = 0;
+});
+
 test("文章改了字，舊的標記先收起來，下一輪照新的文字重標；撤回或只給摘要的文章不給名詞", async () => {
   const id = await article("revised", "Etched 發表新晶片。", "Etched 沒有公布價格。");
   model.pick = () => ({ terms: [pick("Etched", "company")], same: [] });
