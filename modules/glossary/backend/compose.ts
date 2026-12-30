@@ -214,8 +214,8 @@ async function explain(pick: Choice, article: Article, evidenceFor: EvidenceFor,
   }
 }
 
-/** 兩個寫法說的是同一個詞：對到同一個 Wikidata 項目，或名稱與類型都相同。 */
-const sameTerm = (a: Draft, b: Draft) => (!!a.qid && a.qid === b.qid) || (a.kind === b.kind && squash(a.name) === squash(b.name));
+/** 兩個寫法說的是同一個詞：對到同一個 Wikidata 項目，或名稱（不看括號裡的英文）與類型都相同。 */
+const sameTerm = (a: Draft, b: Draft) => (!!a.qid && a.qid === b.qid) || (a.kind === b.kind && squash(bare(a.name)) === squash(bare(b.name)));
 
 const isGroup = (t: Draft) => t.kind === "company" || t.kind === "org";
 

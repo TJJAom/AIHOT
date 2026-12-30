@@ -144,6 +144,14 @@ test("解釋過的詞整站共用：下一篇只挑詞，不再查證；同一�
   await markPending();
   assert.deepEqual((await terms(company))!.map((t) => [t.name, t.link!.detail]), [["Perplexity", "Perplexity AI"]]);
 
+  // 換一個寫法、名稱少了括號裡的英文，還是同一個詞。
+  const zh = await article("metric-zh", "這次困惑度又降低了。", "全文只寫中文。");
+  model.pick = () => ({ terms: [pick("困惑度", "term")], same: [] });
+  model.explain = () => ({ entry: 0, fit: "same", site: "", name: "困惑度", kind: "term", gloss: "衡量模型猜得準不準的分數。", quote: "這次困惑度又降低了" });
+  model.check = () => ({ verdict: "ok", problem: "", quote: "這次困惑度又降低了" });
+  await markPending();
+  assert.equal((await terms(zh))![0]!.id, Number(metric!.id));
+
   const listed = (await app.inject({ url: `/api/glossary/terms/${metric!.id}/items` })).json();
   assert.equal(listed.name, "困惑度（perplexity）");
   assert.ok(listed.items.some((i: { id: string }) => i.id === same));
