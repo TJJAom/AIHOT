@@ -33,7 +33,8 @@ export const PLAIN_TERMS: readonly string[] = ["ai", "api", "llm", "gpu", "agi",
 /** 讀者都認得、不必加註解的名字；後面接版本號的（GPT-6.2、Claude 5）也算。名詞解釋（modules/glossary）挑詞時略過。 */
 export const WELL_KNOWN: readonly string[] = [
   "OpenAI", "ChatGPT", "GPT", "Anthropic", "Claude", "Google", "Gemini", "Microsoft", "微軟", "Apple", "蘋果", "Meta", "Facebook", "Instagram",
-  "Amazon", "亞馬遜", "NVIDIA", "輝達", "Tesla", "特斯拉", "YouTube", "TikTok", "iPhone", "Android", "Windows", "AI", "人工智慧",
+  "Amazon", "亞馬遜", "NVIDIA", "輝達", "Tesla", "特斯拉", "SpaceX", "Elon Musk", "馬斯克", "Samsung", "三星", "TSMC", "台積電", "Intel", "英特爾",
+  "Netflix", "Disney", "迪士尼", "YouTube", "TikTok", "LINE", "Gmail", "iPhone", "Android", "Windows", "FBI", "AI", "人工智慧",
 ];
 
 /**
