@@ -689,8 +689,7 @@ private struct FrontPage: View {
                     if let cap = cover.caption { Text("圖 · \(cap)").font(AppFont.ui(12.5)).foregroundStyle(palette.text4).lineLimit(2).padding(.top, 10) }
                 }
                 if let dek, !dek.isEmpty {
-                    Text(dek).font(AppFont.ui(16.5)).lineSpacing(9).foregroundStyle(palette.text2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ReadingText(dek, size: 16.5, lineSpacing: 9, color: palette.text2)
                         .padding(.top, 22)
                 }
                 if let lead = leadStory {
@@ -793,8 +792,7 @@ private struct QuietFront: View {
             Text(lead.title).font(.system(size: 30, weight: .black)).lineSpacing(6).foregroundStyle(palette.text)
                 .fixedSize(horizontal: false, vertical: true)
             if !lead.leadParagraph.isEmpty {
-                Text(lead.leadParagraph).font(AppFont.ui(16.5)).lineSpacing(9).foregroundStyle(palette.text2)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReadingText(lead.leadParagraph, size: 16.5, lineSpacing: 9, color: palette.text2)
             }
         }
         .padding(.top, 40)
@@ -807,7 +805,7 @@ private struct Overview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Kicker(text: "本期導讀")
-            Text(text).font(AppFont.ui(16.5)).lineSpacing(9).foregroundStyle(palette.text2).fixedSize(horizontal: false, vertical: true)
+            ReadingText(text, size: 16.5, lineSpacing: 9, color: palette.text2)
         }
         .padding(.vertical, 28)
         .overlay(alignment: .bottom) { Rectangle().fill(palette.line).frame(height: 1) }

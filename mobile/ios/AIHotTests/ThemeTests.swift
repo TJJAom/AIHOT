@@ -102,6 +102,13 @@ final class ThemeTests: XCTestCase {
         XCTAssertTrue(reloaded.customGlow)
     }
 
+    func testTextIsSelectableUntilTurnedOff() {
+        let store = ThemeStore(defaults: defaults)
+        XCTAssertTrue(store.selectableText)
+        store.selectableText = false
+        XCTAssertFalse(ThemeStore(defaults: defaults).selectableText)
+    }
+
     // MARK: 自訂主題與分類色
 
     func testCustomThemeFollowsBaseAndKeepsAccentReadable() throws {

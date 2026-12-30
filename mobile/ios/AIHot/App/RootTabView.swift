@@ -9,6 +9,7 @@ enum Route: Hashable {
     case dailyArchive
     case topic(slug: String)
     case group(factId: String, title: String)
+    case term(id: Int, name: String)
     case themes
     case appIcon
     case notifications
@@ -36,6 +37,7 @@ struct AppDestinations: ViewModifier {
         case .dailyArchive: DailyArchiveView()
         case let .topic(slug): TopicDetailView(slug: slug)
         case let .group(factId, title): GroupReportsView(factId: factId, title: title)
+        case let .term(id, name): TermArticlesView(id: id, name: name)
         case .themes: ThemePickerView()
         case .appIcon: AppIconPickerView()
         case .notifications: NotificationSettingsView()
@@ -232,6 +234,7 @@ struct RootTabView: View {
         case .item: tab = .featured; featuredPath.append(Route.item(id: id))
         case .story: tab = .featured; featuredPath.append(Route.story(publicId: id))
         case .topic: tab = .topics; topicsPath.append(Route.topic(slug: id))
+        case .term: tab = .featured; featuredPath.append(Route.term(id: Int(id) ?? 0, name: "名詞"))
         case .whatsNew: showWhatsNew = true
         case .nowPlaying, .shareItem, .shareReport, .reading: debugSheet = screen
         }

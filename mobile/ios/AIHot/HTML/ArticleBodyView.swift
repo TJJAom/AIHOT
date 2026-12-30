@@ -20,23 +20,15 @@ struct ArticleBodyView: View {
     private func render(_ block: HTMLBlock) -> some View {
         switch block {
         case let .heading(level, inline, anchor):
-            Text(attributed(inline, base: headingFont(level)))
-                .foregroundStyle(palette.text)
+            ReadingText(inline, size: (level == 2 ? 22 : level == 3 ? 19 : 17) * scale, weight: level == 2 ? .bold : .semibold)
                 .padding(.top, level == 2 ? 10 : 4)
                 .id(anchor ?? "")
-                .fixedSize(horizontal: false, vertical: true)
         case let .paragraph(inline):
-            Text(attributed(inline, base: .system(size: 17 * scale)))
-                .foregroundStyle(palette.text)
-                .lineSpacing(6 * scale)
-                .fixedSize(horizontal: false, vertical: true)
+            ReadingText(inline, size: 17 * scale, lineSpacing: 6 * scale)
         case let .quote(inline):
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 2).fill(palette.accent).frame(width: 3)
-                Text(attributed(inline, base: .system(size: 16 * scale)))
-                    .foregroundStyle(palette.secondaryText)
-                    .lineSpacing(5 * scale)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReadingText(inline, size: 16 * scale, lineSpacing: 5 * scale, color: palette.secondaryText)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
@@ -49,10 +41,7 @@ struct ArticleBodyView: View {
                             .font(.system(size: 17 * scale))
                             .foregroundStyle(palette.accent)
                             .frame(minWidth: 18, alignment: .trailing)
-                        Text(attributed(runs, base: .system(size: 17 * scale)))
-                            .foregroundStyle(palette.text)
-                            .lineSpacing(5 * scale)
-                            .fixedSize(horizontal: false, vertical: true)
+                        ReadingText(runs, size: 17 * scale, lineSpacing: 5 * scale)
                     }
                 }
             }
@@ -98,32 +87,5 @@ struct ArticleBodyView: View {
         case .rule:
             Divider().overlay(palette.divider)
         }
-    }
-
-    private func headingFont(_ level: Int) -> Font {
-        switch level {
-        case 2: .system(size: 22 * scale, weight: .bold)
-        case 3: .system(size: 19 * scale, weight: .semibold)
-        default: .system(size: 17 * scale, weight: .semibold)
-        }
-    }
-
-    private func attributed(_ runs: [InlineRun], base: Font) -> AttributedString {
-        var out = AttributedString()
-        for run in runs {
-            var piece = AttributedString(run.text)
-            var font = base
-            if run.bold { font = font.weight(.semibold) }
-            if run.italic { font = font.italic() }
-            if run.code { font = .system(size: 15 * scale, design: .monospaced) }
-            piece.font = font
-            if let link = run.link {
-                piece.link = link
-                piece.foregroundColor = palette.link
-                piece.underlineStyle = Text.LineStyle.single
-            }
-            out.append(piece)
-        }
-        return out
     }
 }

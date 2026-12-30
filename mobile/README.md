@@ -13,6 +13,8 @@ Mac 端接手請直接讀 **`mobile/ios/CLAUDE-MAC-交接.md`**，裡面是逐�
 
 - 五個分頁：精選（含熱點橫條、分類篩選、同事件分組）、全部動態（搜尋、相關度排序、主題建議）、日報（最新一期＋往期）、主題（分組／主題詳頁）、我的（收藏、主題、字級、通知、關於）。
 - 文章頁：`/api/site/items/{id}` 的 `body.zh` 以原生 SwiftUI 渲染（自寫 HTML 區塊解析，不用 WebView），支援小標目錄、清單、引文、程式碼、表格、圖片、連結、Dynamic Type 與字級倍率；`body` 為 null 或 `summary-only` 時明確顯示狀態並仍提供原文連結。
+- 名詞解釋：網站標好的名詞（文章頁資料的 `modules.glossary`）在導讀與內文第一次出現的地方加點狀底線（`Core/TermMarks.swift`，找位置的規則和網站後端相同）。點一下從底部升起小卡（`Features/Item/TermCard.swift`）：一句解釋、它在這篇裡的角色；再點開維基百科或官網（App 內的 Safari，`UI/WebPage.swift`）、站上提過它的文章（`Features/Item/TermArticlesView.swift`）。
+- 文字可選取（「我的 → 閱讀」，預設開）：文章、事件與日報導讀的文字都走 `UI/ReadingText.swift`。開著時用 UITextView 畫，長按選一個詞就有系統的「查詢」「翻譯」；關掉時用 SwiftUI 的 Text。
 - 事件頁 `/api/site/stories/{publicId}`、同事件報導 `/api/site/groups/{factId}/reports`。
 - 38 套主題加自訂主題（結構在 `AIHot/Theme/AppTheme.swift`，清單在 `ThemeCatalog.swift`）：預設「日耕原色」即網站的淺色＋深色色票；深淺色可以單獨切換，部分主題有自己的頁面背景與會發光、會浮起的卡片。
 - 用聽的（`AIHot/Speech/`）：文章、日報、精選都能播報，背景與鎖定畫面可控制。精選速覽（`Features/Deck/`）一張一張滑著看，可以邊聽邊翻。

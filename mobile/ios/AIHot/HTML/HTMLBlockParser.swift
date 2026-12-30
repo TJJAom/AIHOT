@@ -37,6 +37,8 @@ struct InlineRun: Hashable {
     var italic = false
     var code = false
     var link: URL?
+    /// 這幾個字是一個有解釋的名詞（ArticleTerm.id）；由 TermMarks 標上。
+    var term: Int?
 }
 
 struct HTMLBlockParser {

@@ -68,6 +68,11 @@ actor APIClient {
         try await get("/api/site/items/\(id)")
     }
 
+    /// 站上提到一個名詞的文章，新的在前面。
+    func termArticles(id: Int, page: Int = 1) async throws -> TermArticles {
+        try await get("/api/glossary/terms/\(id)/items", query: [.init(name: "page", value: String(page))])
+    }
+
     func groupReports(factId: String) async throws -> GroupReportsResponse {
         try await get("/api/site/groups/\(factId)/reports")
     }

@@ -132,6 +132,54 @@ struct ItemLinks: Codable, Hashable {
     var original: String
 }
 
+/// 文章裡的一個名詞：點了顯示小卡（網站的 modules/glossary/types.ts）。
+struct ArticleTerm: Codable, Hashable, Identifiable {
+    struct Link: Codable, Hashable {
+        var type: String
+        var label: String
+        var detail: String
+        var url: String
+    }
+    var id: Int
+    /// 文章裡的寫法；標在它第一次單獨出現的地方。
+    var surface: String
+    /// 全名或中英對照。
+    var name: String
+    var kindLabel: String
+    var gloss: String
+    /// 這篇文章裡的角色；空字串表示只是提到它。
+    var note: String
+    /// 維基百科或官網；都沒有時是 nil。
+    var link: Link?
+    /// 站上標題或導讀提到它的文章數，含這一篇。
+    var articles: Int
+}
+
+/// 網站各個功能附在文章頁上的資料。沒有、或格式和預期不同時當作沒有，不讓整篇文章打不開。
+struct ItemModules: Codable {
+    var glossary: [ArticleTerm]
+
+    private struct Lenient: Decodable {
+        var term: ArticleTerm?
+        init(from decoder: Decoder) { term = try? ArticleTerm(from: decoder) }
+    }
+
+    init(from decoder: Decoder) {
+        let box = try? decoder.container(keyedBy: CodingKeys.self)
+        glossary = ((try? box?.decode([Lenient].self, forKey: .glossary)) ?? []).compactMap(\.term)
+    }
+}
+
+/// `/api/glossary/terms/{id}/items`：站上提到一個名詞的文章。
+struct TermArticles: Codable {
+    var id: Int
+    var name: String
+    var items: [FeedItem]
+    var page: Int
+    var pageCount: Int
+    var total: Int
+}
+
 /// `/api/site/items/{id}`，直接回傳本結構（沒有 `{item:…}` 包裝）。
 struct SiteItemDetail: Codable, Identifiable {
     var id: String
@@ -160,6 +208,10 @@ struct SiteItemDetail: Codable, Identifiable {
     var group: GroupInfo?
     var hasTranslation: Bool
     var bodyLanguage: String
+    var modules: ItemModules?
+
+    /// 有解釋的名詞；照重要的順序。
+    var terms: [ArticleTerm] { modules?.glossary ?? [] }
 
     /// 是否有可顯示的繁體內文（readingMode=full 不保證 body 存在）。
     var hasReadableBody: Bool {

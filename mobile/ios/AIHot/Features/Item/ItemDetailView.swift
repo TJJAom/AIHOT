@@ -18,11 +18,15 @@ struct ItemDetailView: View {
     @State private var itemID: String
     @State private var state: LoadState<SiteItemDetail> = .idle
     @State private var blocks: [HTMLBlock] = []
+    @State private var summary: [InlineRun] = []
     @State private var readingMinutes = 0
     @State private var showOutline = false
     @State private var showReading = false
     @State private var shareCard: ShareCardContent?
     @State private var progress = ReadProgress()
+    /// 小卡正在解釋的名詞，和從小卡開的網頁。
+    @State private var term: ArticleTerm?
+    @State private var webPage: WebLink?
 
     init(itemID: String) { _itemID = State(initialValue: itemID) }
 
@@ -61,6 +65,7 @@ struct ItemDetailView: View {
         }
         .sheet(isPresented: $showReading) { ReadingSettingsSheet() }
         .sheet(item: $shareCard) { card in ShareCardSheet(content: card) }
+        .fullScreenCover(item: $webPage) { link in WebPage(link: link).ignoresSafeArea() }
         .task(id: itemID) { await load() }
     }
 
@@ -89,17 +94,21 @@ struct ItemDetailView: View {
         state = .loading
         do {
             let item = try await APIClient.shared.item(id: id)
-            var parsed: [HTMLBlock] = []
-            if let html = item.body?.zh, item.hasReadableBody {
-                let base = AppConfig.apiBaseURL
-                parsed = await Task.detached(priority: .userInitiated) { HTMLBlockParser.parse(html, baseURL: base) }.value
-            }
+            let html = item.hasReadableBody ? item.body?.zh : nil
+            let base = AppConfig.apiBaseURL
+            let marked = await Task.detached(priority: .userInitiated) {
+                TermMarks.mark(item.terms, summary: item.summary ?? "", blocks: html.map { HTMLBlockParser.parse($0, baseURL: base) } ?? [])
+            }.value
             // 還在讀的時候已經換到下一篇：這一份不用了。
             guard id == itemID else { return }
-            blocks = parsed
-            readingMinutes = ReadingMath.minutes(characters: (item.summary?.count ?? 0) + parsed.reduce(0) { $0 + $1.characterCount })
+            summary = marked.summary
+            blocks = marked.blocks
+            readingMinutes = ReadingMath.minutes(characters: (item.summary?.count ?? 0) + blocks.reduce(0) { $0 + $1.characterCount })
             state = .loaded(item)
             readStore.markRead(item.id, category: item.category)
+            #if DEBUG
+            if let index = DebugScreen.termIndex, item.terms.indices.contains(index) { term = item.terms[index] }
+            #endif
         } catch {
             guard id == itemID else { return }
             state = .failed(error)
@@ -111,8 +120,16 @@ struct ItemDetailView: View {
         queue.next(after: id) { !readStore.ids.contains($0.id) } ?? queue.next(after: id)
     }
 
+    /// 點了文章裡的名詞：開它的小卡；再點一次同一個就收起來。
+    private func toggle(_ id: Int, in item: SiteItemDetail) {
+        withAnimation(.spring(duration: 0.35)) {
+            term = term?.id == id ? nil : item.terms.first { $0.id == id }
+        }
+    }
+
     private func open(_ next: ReadingQueue.Entry) {
         withAnimation(.easeInOut(duration: 0.25)) {
+            term = nil
             state = .loading
             progress.value = 0
             itemID = next.id
@@ -157,8 +174,16 @@ struct ItemDetailView: View {
                 .padding(.horizontal, 20)
                 .padding(.top, 8).padding(.bottom, 40)
             }
+            .environment(\.termTap, TermTap(current: term?.id) { id in toggle(id, in: item) })
             .trackingReadProgress(progress)
             .overlay(alignment: .top) { ReadProgressBar(progress: progress) }
+            .overlay(alignment: .bottom) {
+                if let term {
+                    TermCard(term: term, openPage: { webPage = $0 }, close: { withAnimation(.spring(duration: 0.3)) { self.term = nil } })
+                        .padding(.horizontal, 10).padding(.bottom, 8)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .sheet(isPresented: $showOutline) {
                 OutlineSheet(outline: item.outline) { anchor in
                     showOutline = false
@@ -180,16 +205,10 @@ struct ItemDetailView: View {
             }
             .frame(minHeight: 34)
 
-            Text(item.title)
-                .font(.system(size: 26, weight: .bold)).lineSpacing(6).tracking(-0.3)
-                .foregroundStyle(palette.text)
-                .fixedSize(horizontal: false, vertical: true)
+            ReadingText(item.title, size: 26, weight: .bold, lineSpacing: 6, tracking: -0.3)
                 .padding(.top, 12)
             if let original = item.originalTitle, original != item.title {
-                Text(original)
-                    .font(AppFont.ui(14.5)).lineSpacing(4)
-                    .foregroundStyle(palette.text4)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReadingText(original, size: 14.5, lineSpacing: 4, color: palette.text4)
                     .padding(.top, 8)
             }
 
@@ -202,17 +221,14 @@ struct ItemDetailView: View {
             .font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
             .padding(.top, 12)
 
-            if let summary = item.summary, !summary.isEmpty {
+            if item.summary?.isEmpty == false {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkles").font(.system(size: 12, weight: .semibold))
                         Text("AI 導讀").font(AppFont.ui(12.5, .semibold))
                     }
                     .foregroundStyle(palette.accent)
-                    Text(summary)
-                        .font(.system(size: 17.5 * CGFloat(themeStore.fontScale))).lineSpacing(9)
-                        .foregroundStyle(palette.text)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ReadingText(summary, size: 17.5 * CGFloat(themeStore.fontScale), lineSpacing: 9)
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -223,9 +239,7 @@ struct ItemDetailView: View {
             if let reason = item.reason, !reason.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Image(systemName: "sparkle").font(.system(size: 11, weight: .semibold)).foregroundStyle(palette.accent)
-                    Text("推薦理由：\(reason)")
-                        .font(AppFont.ui(13.5)).lineSpacing(5).foregroundStyle(palette.note)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ReadingText("推薦理由：\(reason)", size: 13.5, lineSpacing: 5, color: palette.note)
                 }
                 .padding(.top, 16)
             }

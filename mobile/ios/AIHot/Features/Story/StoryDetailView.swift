@@ -38,16 +38,10 @@ struct StoryDetailView: View {
                     Text("\(story.reportCount) 篇報導 · \(story.sourceCount) 個來源")
                         .font(AppFont.ui(12.5)).foregroundStyle(palette.text4)
                 }
-                Text(story.title)
-                    .font(.system(size: 26, weight: .black)).lineSpacing(6).tracking(-0.3)
-                    .foregroundStyle(palette.text)
-                    .fixedSize(horizontal: false, vertical: true)
+                ReadingText(story.title, size: 26, weight: .black, lineSpacing: 6, tracking: -0.3)
                     .padding(.top, 12)
                 if let text = story.digest ?? story.summary, !text.isEmpty {
-                    Text(text)
-                        .font(AppFont.ui(16.5)).lineSpacing(9)
-                        .foregroundStyle(palette.text2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    ReadingText(text, size: 16.5, lineSpacing: 9, color: palette.text2)
                         .padding(.top, 18)
                 }
                 if let latest = story.latest, !latest.isEmpty {
@@ -55,8 +49,7 @@ struct StoryDetailView: View {
                         Image(systemName: "bolt.fill").font(.system(size: 13)).foregroundStyle(palette.accent).padding(.top, 2)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("最新進展").font(AppFont.ui(12, .semibold)).foregroundStyle(palette.accent)
-                            Text(latest).font(AppFont.ui(14.5)).lineSpacing(5).foregroundStyle(palette.text)
-                                .fixedSize(horizontal: false, vertical: true)
+                            ReadingText(latest, size: 14.5, lineSpacing: 5)
                         }
                     }
                     .padding(14).frame(maxWidth: .infinity, alignment: .leading)

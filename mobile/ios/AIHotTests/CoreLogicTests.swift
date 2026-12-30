@@ -89,6 +89,55 @@ final class CoreLogicTests: XCTestCase {
         XCTAssertEqual(ColorMath.onColor(0x176B75), 0xFFFFFF)
     }
 
+    // MARK: 名詞標記
+
+    private func term(_ id: Int, _ surface: String) -> ArticleTerm {
+        ArticleTerm(id: id, surface: surface, name: surface, kindLabel: "術語", gloss: "解釋。", note: "", link: nil, articles: 1)
+    }
+
+    private func marks(_ runs: [InlineRun]) -> [String] { runs.compactMap { run in run.term.map { "\($0):\(run.text)" } } }
+
+    /// 和網站後端同一條規則：英文與數字要單獨出現，中文不必。
+    func testTermsAreFoundOnlyAsWholeWords() {
+        func found(_ term: String, _ text: String) -> [Int] {
+            TermMarks.places(of: term, in: text).map { text.distance(from: text.startIndex, to: $0.lowerBound) }
+        }
+        XCTAssertEqual(found("GPT-6", "GPT-6.2 比 GPT-6 快"), [10])
+        XCTAssertEqual(found("Arc", "Search 與 Arc"), [9])
+        XCTAssertEqual(found("強化學習", "採用強化學習訓練，強化學習很慢"), [2, 9])
+        XCTAssertEqual(found("API", "OpenAI的 API"), [8])
+        XCTAssertEqual(found("Kimi", "Kimi-K3 與 Kimi"), [0, 10])
+        XCTAssertEqual(found("GPT-6", "用的是 GPT-6。"), [4])
+        XCTAssertEqual(found("", "空的"), [])
+    }
+
+    func testEachTermIsMarkedOnceFromTheSummaryDown() {
+        let html = "<h2>Etched 是誰</h2><p>Etched 用 Kimi-K3 測試，roofline 很高。</p><ul><li>roofline 又出現一次</li><li>Kimi 也有</li></ul>"
+        let blocks = HTMLBlockParser.parse(html, baseURL: URL(string: "https://aihot.dayacre.com")!)
+        let marked = TermMarks.mark([term(1, "Etched"), term(2, "Kimi"), term(3, "Kimi-K3"), term(4, "roofline"), term(5, "沒出現")],
+                                    summary: "OpenAI 與 Etched 合作。", blocks: blocks)
+        // 導讀先標；標題不標；長的詞先佔位置，短的標在下一個出現的地方；每個詞只標一次。
+        XCTAssertEqual(marks(marked.summary), ["1:Etched"])
+        guard case let .heading(_, heading, _) = marked.blocks[0], case let .paragraph(paragraph) = marked.blocks[1],
+              case let .list(_, items) = marked.blocks[2] else { return XCTFail("區塊的順序與種類不變") }
+        XCTAssertEqual(marks(heading), [])
+        XCTAssertEqual(marks(paragraph), ["3:Kimi-K3", "4:roofline"])
+        XCTAssertEqual(items.map(marks), [[], ["2:Kimi"]])
+        // 文字一個字都不變：朗讀與閱讀時間照舊。
+        XCTAssertEqual(marked.summary.map(\.text).joined(), "OpenAI 與 Etched 合作。")
+        XCTAssertEqual(marked.blocks.map(\.characterCount), blocks.map(\.characterCount))
+        XCTAssertEqual(TermMarks.mark([], summary: "", blocks: blocks).blocks, blocks)
+    }
+
+    func testLinksAndCodeAreNotMarked() {
+        let html = "<p><a href=\"/x\">Etched</a> 的 <code>Etched</code> 與 <strong>Etched</strong></p>"
+        let marked = TermMarks.mark([term(1, "Etched")], summary: "", blocks: HTMLBlockParser.parse(html, baseURL: URL(string: "https://aihot.dayacre.com")!))
+        guard case let .paragraph(runs) = marked.blocks[0] else { return XCTFail("應為段落") }
+        XCTAssertEqual(runs.filter { $0.term != nil }, [InlineRun(text: "Etched", bold: true, term: 1)])
+        XCTAssertEqual(TermMarks.id(TermMarks.url(42)), 42)
+        XCTAssertNil(TermMarks.id(URL(string: "https://aihot.dayacre.com/42")!))
+    }
+
     // MARK: 播報文字
 
     func testSentencesKeepQuotesAndDecimals() {

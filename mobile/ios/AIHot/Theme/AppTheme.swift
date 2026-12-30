@@ -216,6 +216,8 @@ final class ThemeStore {
     /// 深淺色模式；只有一套色票的主題不看這個。
     var appearance: AppearanceMode { didSet { defaults.set(appearance.rawValue, forKey: Self.modeKey) } }
     var fontScale: Double { didSet { defaults.set(fontScale, forKey: Self.fontKey) } }
+    /// 文章裡的字能不能長按選取（查詢、翻譯、拷貝）；預設可以。
+    var selectableText: Bool { didSet { defaults.set(selectableText, forKey: Self.selectableKey) } }
 
     /// 自訂主題的設定：強調色（24-bit RGB）、底色、底色是否染一點強調色、卡片是否發光。
     var customAccent: UInt32 { didSet { defaults.set(Int(customAccent), forKey: Self.accentKey) } }
@@ -226,6 +228,7 @@ final class ThemeStore {
     private static let key = "theme.id"
     private static let modeKey = "theme.appearance"
     private static let fontKey = "theme.fontScale"
+    private static let selectableKey = "text.selectable"
     private static let accentKey = "theme.custom.accent"
     private static let baseKey = "theme.custom.base"
     private static let tintKey = "theme.custom.tinted"
@@ -247,6 +250,7 @@ final class ThemeStore {
         }
         let scale = defaults.double(forKey: Self.fontKey)
         fontScale = scale == 0 ? 1.0 : scale
+        selectableText = defaults.object(forKey: Self.selectableKey) == nil ? true : defaults.bool(forKey: Self.selectableKey)
         // integer(forKey:) 連字串形式的數字也讀得到（啟動參數給的值是字串）；沒存過時用網站的青綠。
         let hasAccent = defaults.object(forKey: Self.accentKey) != nil
         customAccent = hasAccent ? UInt32(truncatingIfNeeded: defaults.integer(forKey: Self.accentKey)) & 0xFFFFFF : 0x176B75

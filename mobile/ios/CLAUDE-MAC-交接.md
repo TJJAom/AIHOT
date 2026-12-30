@@ -111,6 +111,8 @@ xcrun simctl io booted screenshot themes-aurora.png
 - `-debug.speak YES`：真的把示範佇列唸一遍（會出聲），每一小段在標準輸出印一行 `[speech] …`，唸完印 `[speech] finished all`；搭配 `xcrun simctl launch --console-pty` 看輸出，用來確認語音引擎在跑。
 - `-debug.scroll <點數>`：等資料載入後（約 6 秒）把頁面往下捲這麼多點，用來截長頁面的下半段；截圖要等 9 秒以上。
 - `-debug.index <n>`：速覽（`deck`）從第幾張開始，0 是第一張。
+- `-debug.screen item -debug.id <文章 id> -debug.term <n>`：文章載入後直接打開第幾個名詞的小卡，0 是第一個。`-debug.screen term -debug.id <名詞編號>`：站上提到這個名詞的文章清單。
+- `-text.selectable NO`：關掉「文字可選取」，看另一種畫法（SwiftUI 的 Text）。
 - `-push.asked YES`：不跳通知授權的系統視窗。
 - 深色外觀：`xcrun simctl ui booted appearance dark`。
 

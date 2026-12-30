@@ -10,18 +10,14 @@ enum WhatsNew {
     }
 
     static let features: [Feature] = [
-        Feature(icon: "square.grid.2x2", title: "桌面小工具",
-                detail: "主畫面和鎖定畫面可以放「今日精選」和「熱點榜」。長按主畫面空白處 › 編輯 › 加入小工具 › 日耕。"),
-        Feature(icon: "mic", title: "Siri 與捷徑",
-                detail: "對 Siri 說「日耕的今日精選」或「日耕的熱點榜」，不用打開 App 就看得到、聽得到。"),
-        Feature(icon: "paintpalette", title: "主題 38 套，深淺色分開選",
-                detail: "多了 10 套新配色，有些有自己的背景、卡片會發光。深淺色可以單獨切換，不必跟著主題。"),
-        Feature(icon: "rectangle.on.rectangle", title: "卡片重新設計",
-                detail: "每個分類有自己的顏色，AI 評分變成小圓環，「全部」也看得出哪些是精選。"),
-        Feature(icon: "arrow.right.circle", title: "接著讀",
-                detail: "文章最下面直接接下一篇，不用退回列表。右上角「…」可以調字級和深淺色。"),
-        Feature(icon: "checkmark.circle", title: "整天標為已讀",
-                detail: "日期列右邊的「…」。同一件事有好幾家報導時，讀過一篇就全部算已讀。"),
+        Feature(icon: "text.magnifyingglass", title: "看不懂的詞，點一下",
+                detail: "文章裡有點狀底線的公司、術語和模型，點一下就有一句白話解釋，還有它在這篇裡的角色。"),
+        Feature(icon: "book", title: "再點一下，看維基百科",
+                detail: "小卡上的按鈕在 App 裡打開維基百科或官網，按「完成」就回到剛才那一行。"),
+        Feature(icon: "doc.text.magnifyingglass", title: "站上還有誰提過它",
+                detail: "小卡上的「站上幾篇」列出日耕所有提到它的文章。"),
+        Feature(icon: "character.cursor.ibeam", title: "長按選字",
+                detail: "長按文章裡的字就能選取，用系統的「查詢」「翻譯」或拷貝。不想要的話，到「我的 › 閱讀」關掉。"),
     ]
 
     /// 看過哪一版的介紹；記在裝置上，看過就不再自動跳出來。

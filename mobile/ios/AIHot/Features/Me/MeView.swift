@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 「我的」分頁：閱讀足跡、收藏、外觀、用聽的、通知、關於。
+/// 「我的」分頁：閱讀足跡、收藏、外觀、閱讀、用聽的、通知、關於。
 struct MeView: View {
     @Environment(\.palette) private var palette
     @Environment(FavoritesStore.self) private var favorites
@@ -19,6 +19,7 @@ struct MeView: View {
                     ReadingStatsCard().id("me-top")
                     favoritesSection
                     appearanceSection
+                    readingSection
                     speechSection
                     notificationSection
                     aboutSection
@@ -125,6 +126,15 @@ struct MeView: View {
                     .tint(palette.accent)
                     .padding(.horizontal, 14).padding(.bottom, 12)
                     .accessibilityLabel("內文字級")
+            }
+        }
+    }
+
+    private var readingSection: some View {
+        @Bindable var store = themeStore
+        return SettingsCard(title: "閱讀", footer: "開著的時候，長按文章裡的字就能選取，再按「查詢」看系統內建的維基百科與辭典，也可以翻譯或拷貝。") {
+            SettingsRow(icon: "character.cursor.ibeam", title: "文字可選取", divider: false) {
+                Toggle("文字可選取", isOn: $store.selectableText).labelsHidden().tint(palette.accent)
             }
         }
     }

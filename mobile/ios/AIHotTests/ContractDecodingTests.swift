@@ -6,10 +6,14 @@ import XCTest
 final class ContractDecodingTests: XCTestCase {
     private func fixture(_ name: String) throws -> Data {
         let bundle = Bundle(for: Self.self)
-        guard let url = bundle.url(forResource: name, withExtension: "json", subdirectory: "Fixtures")
-                ?? bundle.url(forResource: name, withExtension: "json") else {
-            throw XCTSkip("找不到夾具 \(name).json")
+        if let url = bundle.url(forResource: name, withExtension: "json", subdirectory: "Fixtures")
+            ?? bundle.url(forResource: name, withExtension: "json") {
+            return try Data(contentsOf: url)
         }
+        // 不經測試 bundle 執行時（例如命令列），直接從原始碼旁的 Fixtures 讀。
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/\(name).json")
+        guard FileManager.default.fileExists(atPath: url.path) else { throw XCTSkip("找不到夾具 \(name).json") }
         return try Data(contentsOf: url)
     }
 
@@ -31,6 +35,28 @@ final class ContractDecodingTests: XCTestCase {
         XCTAssertNil(item.body)
         XCTAssertFalse(item.hasReadableBody)
         XCTAssertEqual(item.readingMode, "full")   // readingMode=full 不保證有 body
+    }
+
+    /// 名詞解釋是附加的資料：認得的照用，少了欄位的那一個跳過，整塊壞掉也不影響文章。
+    func testItemTermsAreOptionalAndForgiving() throws {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("item")) as? [String: Any])
+        func terms(_ modules: Any?) throws -> [ArticleTerm] {
+            json["modules"] = modules
+            return try JSONDecoder().decode(SiteItemDetail.self, from: JSONSerialization.data(withJSONObject: json)).terms
+        }
+        let etched: [String: Any] = [
+            "id": 7, "surface": "Etched", "name": "Etched", "kind": "company", "kindLabel": "公司", "gloss": "設計 AI 晶片的公司。", "note": "", "articles": 3,
+            "link": ["type": "site", "label": "官方網站", "detail": "etched.com", "url": "https://www.etched.com/"],
+        ]
+        let unlinked: [String: Any] = ["id": 8, "surface": "perplexity", "name": "困惑度", "kind": "term", "kindLabel": "術語", "gloss": "猜得有多準的分數。", "note": "這篇的主角。", "articles": 1, "link": NSNull()]
+        let found = try terms(["glossary": [etched, ["id": "壞掉的"], unlinked]])
+        XCTAssertEqual(found.map(\.id), [7, 8])
+        XCTAssertEqual(found[0].link?.url, "https://www.etched.com/")
+        XCTAssertNil(found[1].link)
+        XCTAssertEqual(try terms(nil), [])
+        XCTAssertEqual(try terms([:] as [String: Any]), [])
+        XCTAssertEqual(try terms(["glossary": "不是清單"]), [])
+        XCTAssertEqual(try terms("不是物件"), [])
     }
 
     func testTimeline() throws {
