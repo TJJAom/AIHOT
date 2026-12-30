@@ -120,7 +120,7 @@ const isAbout = (entry: Entry, names: string) => {
 };
 const siteLine = (h: Homepage) => [h.host, h.title, h.description].filter(Boolean).join("｜");
 
-const Checked = z.object({ verdict: z.enum(["ok", "fix", "drop"]).catch("ok"), problem: text(300), quote: text(400) });
+const Checked = z.object({ verdict: z.enum(["ok", "fix", "drop"]).catch("ok"), entry: z.enum(["same", "other"]).catch("same"), problem: text(300), quote: text(400) });
 
 /** 引文至少要有這個比例真的在材料裡。 */
 const QUOTED = 0.8;
@@ -167,27 +167,31 @@ async function explain(pick: Choice, article: Article, evidenceFor: EvidenceFor,
     const chosen = entries[data.entry - 1];
     const entry = chosen && (data.kind === "term" || isAbout(chosen, `${pick.text} ${data.name}`)) ? chosen : null;
     const site = sites[LETTERS.indexOf(data.site.toUpperCase().slice(0, 1) || "-")] ?? null;
-    const wiki = entry?.zh ? { lang: "zh" as const, ...entry.zh } : entry?.en ? { lang: "en" as const, title: entry.en, shown: entry.en } : null;
-    // 依據只算它採用的材料，沒選的條目不能當依據。
-    return { ...data, entry, site, wiki, material: [...context, ...(entry ? [`【採用的條目】${entryLine(entry)}`] : []), ...(site ? [`【官網】${siteLine(site)}`] : [])].join("\n") };
+    return { ...data, entry, site };
   };
+  type Card = Awaited<ReturnType<typeof write>>;
+  // 依據只算它採用的材料，沒選的條目不能當依據。
+  const materialOf = ({ entry, site }: Pick<Card, "entry" | "site">) => [...context, ...(entry ? [`【採用的條目】${entryLine(entry)}`] : []), ...(site ? [`【官網】${siteLine(site)}`] : [])].join("\n");
   try {
     let card = await write();
     if (!card.gloss) return unclear("材料不足以確定它是什麼");
-    if (card.kind === "person" && !card.wiki) return unclear("人物沒有維基條目，不列");
     // 換一個角度只查對錯；有問題就交回去重寫一次。
     const { data: checked, receiptId } = await chatJson({
       ...common, purpose: "glossary_check", promptVersion: CHECK_VERSION, system: promptText("glossary-check"), schema: Checked, maxTokens: 700,
-      user: [`【名詞】${card.name || pick.text}（${KINDS[card.kind]}）`, `【小卡上的解釋】${card.gloss}`, card.material].join("\n"),
+      user: [`【名詞】${card.name || pick.text}（${KINDS[card.kind]}）`, `【小卡上的解釋】${card.gloss}`, materialOf(card)].join("\n"),
     });
     receipts.push(receiptId);
     if (checked.verdict === "drop") return unclear("查核認為材料不足，或說的是另一個東西");
-    const quotes = [checked.quote, card.quote];
+    const quotes = [checked.quote, card.quote], wrong = checked.entry === "other" ? card.entry : null;
     if (checked.verdict === "fix" && checked.problem) {
       card = await write([`【上一稿】${card.gloss}`, `【查核意見】${checked.problem}`, "照查核意見改掉不對的地方，其他照原來的寫法。"]);
       quotes.push(card.quote);
     }
-    const { entry, site, wiki, material } = card;
+    // 條目講的是別的東西時，解釋可以留，但不連過去，也不能拿它當依據。
+    const entry = card.entry === wrong ? null : card.entry, { site } = card;
+    const material = materialOf({ entry, site });
+    const wiki = entry?.zh ? { lang: "zh" as const, ...entry.zh } : entry?.en ? { lang: "en" as const, title: entry.en, shown: entry.en } : null;
+    if (card.kind === "person" && !wiki) return unclear("人物沒有維基條目，不列");
     const gloss = definition(card.gloss, [pick.text, card.name]);
     if (gloss.length < 6 || gloss.length > 90 || !looksZh(gloss)) return unclear("解釋的長度或語言不對");
     const evidence = quotes.find((q) => quoted(q, material) >= QUOTED);

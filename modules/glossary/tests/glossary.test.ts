@@ -151,7 +151,7 @@ test("解釋過的詞整站共用：下一篇只挑詞，不再查證；同一�
   calls.length = 0;
 });
 
-test("寫不出依據的解釋不採用，也不會每篇重查；查核挑出問題就重寫一次，認不出是什麼就不標", async () => {
+test("寫不出依據的解釋不採用，也不會每篇重查；查核挑出問題就重寫一次，認不出是什麼就不標，條目講的是別的東西就不連過去", async () => {
   const id = await article("evidence", "Fable 與 Voyager 都參加了測試，Helium 也在名單上。", "三個模型的分數都沒有公開。");
   model.pick = () => ({ terms: [pick("Fable", "model"), pick("Voyager", "model"), pick("Helium", "model")], same: [] });
   model.explain = (user) => ({ entry: 0, fit: "same", site: "", name: "", kind: "model", gloss: user.includes("【查核意見】參加測試不是它的用途") ? "一家公司開發的 AI 模型。" : "用來參加測試的 AI 模型。", quote: "這句話不在任何材料裡，完全是模型自己編出來的內容" });
@@ -164,6 +164,13 @@ test("寫不出依據的解釋不採用，也不會每篇重查；查核挑出�
   model.pick = () => ({ terms: [pick("Fable", "model")], same: [] });
   await markPending();
   assert.deepEqual(steps(), ["pick"]);
+  const other = await article("other-entry", "推理的成本比訓練低。", "模型在推理時才會回答問題。");
+  model.pick = () => ({ terms: [pick("推理", "term", { zh: "困惑度" })], same: [] });
+  model.explain = explained("困惑度", { name: "推理（inference）", kind: "term", gloss: "模型學會之後，產生回答的過程。", quote: "模型在推理時才會回答問題" });
+  model.check = () => ({ verdict: "ok", entry: "other", problem: "", quote: "困惑度是度量概率分布或模型好壞的一種方法" });
+  await markPending();
+  assert.deepEqual((await terms(other))!.map((t) => [t.surface, t.link]), [["推理", null]]);
+  calls.length = 0;
   // 挑詞的回覆不能用：這一版當作沒有要標的，不重送。
   const broken = await article("broken", "Etched 又出現一次。", "這篇的回覆壞掉了。");
   model.pick = () => "不是清單";
