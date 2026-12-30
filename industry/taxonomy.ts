@@ -34,7 +34,7 @@ export const PLAIN_TERMS: readonly string[] = ["ai", "api", "llm", "gpu", "agi",
 export const WELL_KNOWN: readonly string[] = [
   "OpenAI", "ChatGPT", "GPT", "Anthropic", "Claude", "Google", "Gemini", "Microsoft", "微軟", "Apple", "蘋果", "Meta", "Facebook", "Instagram",
   "Amazon", "亞馬遜", "NVIDIA", "輝達", "Tesla", "特斯拉", "SpaceX", "Elon Musk", "馬斯克", "Samsung", "三星", "TSMC", "台積電", "Intel", "英特爾",
-  "Netflix", "Disney", "迪士尼", "YouTube", "TikTok", "X", "Twitter", "推特", "LINE", "Gmail", "iPhone", "Android", "Windows", "FBI", "AI", "人工智慧",
+  "Sony", "索尼", "PlayStation", "Nintendo", "任天堂", "Netflix", "Disney", "迪士尼", "YouTube", "TikTok", "X", "Twitter", "推特", "LINE", "Gmail", "iPhone", "Android", "Windows", "FBI", "AI", "人工智慧",
 ];
 
 /**
