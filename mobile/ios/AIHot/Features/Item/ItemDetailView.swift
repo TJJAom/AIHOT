@@ -177,10 +177,11 @@ struct ItemDetailView: View {
             .environment(\.termTap, TermTap(current: term?.id) { id in toggle(id, in: item) })
             .trackingReadProgress(progress)
             .overlay(alignment: .top) { ReadProgressBar(progress: progress) }
-            .overlay(alignment: .bottom) {
+            // 用 safeAreaInset：小卡開著時照樣能捲到最底，「接著讀」不會被蓋住。
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let term {
                     TermCard(term: term, openPage: { webPage = $0 }, close: { withAnimation(.spring(duration: 0.3)) { self.term = nil } })
-                        .padding(.horizontal, 10).padding(.bottom, 8)
+                        .padding(.horizontal, 10).padding(.bottom, speech.current == nil ? 8 : 8 + MiniPlayerBar.height)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }

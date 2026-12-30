@@ -7,6 +7,8 @@ struct MiniPlayerBar: View {
     @Environment(\.palette) private var palette
     @Environment(SpeechPlayer.self) private var speech
     let onOpen: () -> Void
+    /// 連同上下留白佔的高度；畫在頁面底部的東西要讓出這麼多。
+    static let height: CGFloat = 64
 
     var body: some View {
         if let item = speech.current {

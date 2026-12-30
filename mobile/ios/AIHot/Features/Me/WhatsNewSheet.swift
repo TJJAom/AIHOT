@@ -11,9 +11,9 @@ enum WhatsNew {
 
     static let features: [Feature] = [
         Feature(icon: "text.magnifyingglass", title: "看不懂的詞，點一下",
-                detail: "文章裡有點狀底線的公司、術語和模型，點一下就有一句白話解釋，還有它在這篇裡的角色。"),
+                detail: "公司、術語和模型底下有虛線的，點一下就有一句白話解釋，還有它在這篇裡的角色。"),
         Feature(icon: "book", title: "再點一下，看維基百科",
-                detail: "小卡上的按鈕在 App 裡打開維基百科或官網，按「完成」就回到剛才那一行。"),
+                detail: "小卡上的按鈕在 App 裡打開維基百科或官網，看完關掉，就回到剛才那一行。"),
         Feature(icon: "doc.text.magnifyingglass", title: "站上還有誰提過它",
                 detail: "小卡上的「站上幾篇」列出日耕所有提到它的文章。"),
         Feature(icon: "character.cursor.ibeam", title: "長按選字",

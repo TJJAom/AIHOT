@@ -85,11 +85,10 @@ struct TermCard: View {
         HStack(spacing: 8) {
             if let link = term.link.flatMap({ WebLink($0.url) }) ?? WebLink.search("\(term.surface) AI") {
                 Button { openPage(link) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: term.link == nil ? "magnifyingglass" : term.link?.type == "wiki" ? "book" : "globe")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text(term.link?.label ?? "上網搜尋").layoutPriority(1)
-                        if let detail = term.link?.detail { Text(detail).fontWeight(.regular).opacity(0.8).truncationMode(.middle) }
+                    // 條目名稱放不下就不寫，不要截成看不懂的幾個字。
+                    ViewThatFits(in: .horizontal) {
+                        linkLabel(detail: term.link?.detail)
+                        linkLabel(detail: nil)
                     }
                     .font(AppFont.ui(14.5, .semibold)).lineLimit(1)
                     .foregroundStyle(palette.accentContrast)
@@ -113,6 +112,15 @@ struct TermCard: View {
                 }
                 .buttonStyle(.pressable)
             }
+        }
+    }
+
+    private func linkLabel(detail: String?) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: term.link == nil ? "magnifyingglass" : term.link?.type == "wiki" ? "book" : "globe")
+                .font(.system(size: 13, weight: .semibold))
+            Text(term.link?.label ?? "上網搜尋")
+            if let detail { Text(detail).fontWeight(.regular).opacity(0.8) }
         }
     }
 
