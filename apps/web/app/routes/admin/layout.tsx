@@ -1,6 +1,7 @@
 import { motion } from "motion/react";
 import { Suspense } from "react";
 import { ADMIN, SITE } from "@aihot/site";
+import { MODULES } from "@aihot/site/modules";
 import { Await, data, NavLink, Outlet, useLocation, useNavigation, type ShouldRevalidateFunction } from "react-router";
 import type { Route } from "./+types/layout";
 import { RingMark } from "@aihot/site/brand/Logo.tsx";
@@ -40,6 +41,7 @@ const nav = (): Array<{ group: string; items: AdminNavEntry[] }> => [
       { to: "/admin/content", label: "內容診斷" },
       { to: "/admin/sources", label: "信源", count: "sources", tone: "bad" },
       { to: "/admin/feedback", label: "回饋", count: "feedback", tone: "accent" },
+      ...MODULES.flatMap((m) => m.adminPages ?? []).map((p) => ({ to: `/admin/${p.path}`, label: p.label })),
     ],
   },
   {

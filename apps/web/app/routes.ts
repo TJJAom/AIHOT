@@ -11,6 +11,8 @@ const modulePages: RouteConfigEntry[] = MODULES.flatMap((m) =>
   (m.pages ?? []).map((p) => ("layout" in p ? layout(file(m.name, p.layout), p.id ? { id: p.id } : {}, p.pages.map((c) => page(m.name, c))) : page(m.name, p))),
 );
 
+const moduleAdminPages: RouteConfigEntry[] = MODULES.flatMap((m) => (m.adminPages ?? []).map((p) => route(`admin/${p.path}`, file(m.name, p.file))));
+
 export default [
   index("routes/home.tsx"),
   route("all", "routes/all.tsx"),
@@ -55,5 +57,6 @@ export default [
     route("admin/selectbench/:runId", "routes/admin/selectbench-run.tsx"),
     route("admin/settings", "routes/admin/settings.tsx"),
     route("admin/audit", "routes/admin/audit.tsx"),
+    ...moduleAdminPages,
   ]),
 ] satisfies RouteConfig;

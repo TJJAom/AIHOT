@@ -37,6 +37,8 @@ docker compose @compose ps -a
 
 **備援模型（2026-12-29）**：平常用 Claude `claude-haiku-5-5`（`.env` 的 `ANTHROPIC_API_KEY`）。帳號額度用完、金鑰被拒或本站每日上限到了，自動改用 OpenAI `gpt-6-luna`（`.env` 的 `OPENAI_API_KEY`），同時照常告警。Claude 每 15 分鐘會再試一次，能用就自動換回來。短暫忙線或逾時不換。備援的上限是 `budgets` 表的 `llm-backup`（每日 5,000 次）。改金鑰後要重建 worker：`docker compose --project-directory . -f docker-compose.yml -f deploy/compose.rtx.yml up -d worker`。
 
+**名詞解釋（2026-12-31）**：文章的重點整理寫好後，worker 每 5 分鐘替它標出讀者可能看不懂的名詞，查維基百科與官網後寫一句解釋，App 點一下就看得到（[做法](../modules/glossary/README.md)）。用同一個模型與預算，不擋發文；每輪先做新文章，再補最多 3 篇舊文。寫錯的解釋在後台「名詞解釋」改一次，所有文章一起變。整個停掉：`site/modules/server.ts` 拿掉 `glossary` 後重建，已存的詞庫保留。
+
 第一次啟用前，由管理者備份資料庫，核對既有 18 來源、候選與已存文章一致，再於交易內設定來源初始化標記及固定出版日起點，避免首輪只匯入 8 篇或重新抓舊歷史。台灣 2026-11-03 零時的包含式起點，使用既有嚴格大於規則 `publishedAfter=2026-11-02T15:59:59.999Z`；不偽造成功採集時間或 RSS 快取驗證值。這是一次性資料接續操作，重啟時不要重設游標。
 
 ```powershell

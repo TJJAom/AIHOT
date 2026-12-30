@@ -188,6 +188,8 @@ export interface ServerModule {
   /** Its share of the daily retention run (operations/retention.ts): what it deleted or aggregated. */
   retention?: (now: Date) => Promise<Record<string, unknown>>;
   on?: Partial<EngineHooks>;
+  /** Its part of a public article's Chinese page (publication/detail.ts), under its name in SiteItemDetail.modules; null when it has none. */
+  itemPage?: (articleId: string) => Promise<unknown>;
   /** Topic pages (publication/topics.ts). */
   topics?: {
     /**

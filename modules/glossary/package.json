@@ -1,0 +1,9 @@
+{
+  "name": "@aihot/glossary",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./module": "./module.ts",
+    "./server": "./server.ts"
+  }
+}

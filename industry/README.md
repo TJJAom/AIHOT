@@ -7,7 +7,7 @@
 | `taxonomy.ts` | 分類、標籤、公司與機構、防止模型寫錯公司的詞表，這個行業最受關注的那類釋出（`RELEASE`） |
 | `topics.json` | 主題目錄（`/topics`），站點啟動時讀取 |
 | `sources.json` | 首次啟動時匯入的示範信源 |
-| `prompts/` | 每一步的提示詞：預篩、評分、寫作、結構化、歸組、事件綜述、週報月報、翻譯 |
+| `prompts/` | 每一步的提示詞：預篩、評分、寫作、結構化、歸組、事件綜述、週報月報、翻譯、名詞解釋 |
 | `selection.ts` | 入選門檻 |
 | `gold.example.jsonl` | 精選評測樣本的格式示例 |
 | `relation-gold.example.jsonl` | 事件關係評測樣本的格式示例 |

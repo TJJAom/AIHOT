@@ -38,6 +38,7 @@ services:
       DIGEST_MODEL: default
       REPORT_MODEL: default
       TRANSLATE_MODEL: default
+      GLOSSARY_MODEL: default
       EMBEDDING_API_KEY: ""
       DASHSCOPE_API_KEY: ""
       DEEPSEEK_API_KEY: ""

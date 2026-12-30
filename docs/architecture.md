@@ -43,7 +43,7 @@ flowchart LR
 |---|---|
 | `site/` | 這個站自己的：站名文案、每一步的模型、品牌與 Logo、條款頁、網站根目錄的四個固定檔案（`public/`，替換佔位符後釋出）、更新日誌，以及啟用哪些模組（`site/modules/`） |
 | `industry/` | 行業包：分類標籤、主題、示範信源、提示詞、門檻 |
-| `modules/` | 只屬於這個站的功能，一個功能一個資料夾（見下文“模組”）；框架本身不帶模組 |
+| `modules/` | 只屬於這個站的功能，一個功能一個資料夾（見下文“模組”）；框架本身不帶模組，這個站裝了名詞解釋（[`modules/glossary`](../modules/glossary/README.md)） |
 | `packages/backend/src/sources/` | 六種信源的讀取器，抓取排程（`collect.ts`） |
 | `packages/backend/src/content/` | 資料入庫、判重、正文提取和清洗 |
 | `packages/backend/src/editorial/` | 判斷與寫作：`analyze.ts`（流程）、`prompts.ts`（讀提示詞）、`models.ts`（每一步用哪個模型） |
@@ -65,8 +65,8 @@ flowchart LR
 
 | 檔案 | 內容 |
 |---|---|
-| `module.ts` | 它的地址：頁面、跳轉、交給 api 處理的路徑（型別見 `packages/contracts/src/modules.ts`） |
-| `server.ts` | 它接進後端的插口：介面、定時任務、佇列、事件回撥、後臺頁面的資料等（`packages/backend/src/modules.ts`，每個插口註明讀它的檔案） |
+| `module.ts` | 它的地址：頁面、後臺頁、跳轉、交給 api 處理的路徑（型別見 `packages/contracts/src/modules.ts`） |
+| `server.ts` | 它接進後端的插口：介面、定時任務、佇列、事件回撥、文章頁附帶的資料、後臺頁面的資料等（`packages/backend/src/modules.ts`，每個插口註明讀它的檔案） |
 | `web.tsx` | 它接進網頁的插口：頁面、導航項、主題頁與後臺的部件等（`apps/web/app/modules.ts`）；只在某一頁出現的部件給出載入函式，隨那一頁的程式碼載入 |
 | `migrations/` | 它自己的表，和 `database/migrations/` 一起按檔名排序執行 |
 | `tests/` | 它的測試，`npm test` 一起跑 |

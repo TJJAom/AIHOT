@@ -24,11 +24,20 @@ export interface ModuleLayout {
   pages: ModulePage[];
 }
 
+/** A page of the admin, inside its layout and sign-in: served at /admin/<path> and listed in the navigation under 內容. */
+export interface ModuleAdminPage {
+  path: string;
+  /** The route module, relative to the module's folder. */
+  file: string;
+  label: string;
+}
+
 export interface ModuleDeclaration {
   /** Its folder under modules/. */
   name: string;
   /** Public pages, beside the engine's. */
   pages?: Array<ModulePage | ModuleLayout>;
+  adminPages?: ModuleAdminPage[];
   /** Matched after the engine's redirects, in this order. */
   redirects?: RedirectRule[];
   /** Paths the api process answers; the web server and the internal router send them there. */

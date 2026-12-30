@@ -160,6 +160,8 @@ export interface SiteItemDetail extends ItemSummary {
   group: GroupInfo | null;
   hasTranslation: boolean;
   bodyLanguage: "zh" | "original";
+  /** The site's modules' parts of the Chinese page, under their names. */
+  modules: Record<string, unknown>;
 }
 
 /** A fact's public reports under the list's filters: what "另外 N 家也報道了" opens. */

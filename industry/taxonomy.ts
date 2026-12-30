@@ -30,6 +30,12 @@ export const RELEASE: { category: string; tag: string; unit: string } | null = {
 /** 週報月報的總述可以直接寫、不必在報道里找到出處的行業通用詞（小寫）。站名會自動算進去。 */
 export const PLAIN_TERMS: readonly string[] = ["ai", "api", "llm", "gpu", "agi", "ceo", "ipo"];
 
+/** 讀者都認得、不必加註解的名字；後面接版本號的（GPT-6.2、Claude 5）也算。名詞解釋（modules/glossary）挑詞時略過。 */
+export const WELL_KNOWN: readonly string[] = [
+  "OpenAI", "ChatGPT", "GPT", "Anthropic", "Claude", "Google", "Gemini", "Microsoft", "微軟", "Apple", "蘋果", "Meta", "Facebook", "Instagram",
+  "Amazon", "亞馬遜", "NVIDIA", "輝達", "Tesla", "特斯拉", "YouTube", "TikTok", "iPhone", "Android", "Windows", "AI", "人工智慧",
+];
+
 /**
  * 內容理解一步給每篇資料判的“內容型別”（寫在 prompts/content-understanding.md 裡，改了型別要同步改那份提示詞）。
  * 評分提示詞（prompts/selection-score.md）按型別給五個維度不同的權重。

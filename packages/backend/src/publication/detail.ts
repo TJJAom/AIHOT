@@ -12,6 +12,7 @@ import { itemUrl, siteUrl } from "./links.ts";
 import { hasItemPage, publicSourceName } from "./rules.ts";
 import { topicLinks, topicMembership } from "./topics.ts";
 import { articleReadingHtml } from "./reading.ts";
+import { serverModules } from "../modules.ts";
 
 interface DetailRow extends ItemRow {
   body_html: string | null;
@@ -103,6 +104,7 @@ export async function loadItemDetail(id: string, language: "zh" | "original" = "
       group: null,
       hasTranslation: false,
       bodyLanguage: "original",
+      modules: {},
     };
     return { kind: "found", item, row };
   }
@@ -151,6 +153,8 @@ export async function loadItemDetail(id: string, language: "zh" | "original" = "
     }
   }
 
+  const parts = language === "zh" ? await Promise.all(serverModules().map(async (m) => [m.name, await m.itemPage?.(id) ?? null] as const)) : [];
+
   // The reason goes with the seat; a report yielding it points to the one holding it.
   const sameEvent = (await seatHolders([row], now)).get(row.id) ?? null;
   const item: SiteItemDetail = {
@@ -168,6 +172,7 @@ export async function loadItemDetail(id: string, language: "zh" | "original" = "
     group,
     hasTranslation: reading.hasTranslation,
     bodyLanguage: reading.bodyLanguage,
+    modules: Object.fromEntries(parts.filter(([, part]) => part !== null)),
   };
   return { kind: "found", item, row };
 }

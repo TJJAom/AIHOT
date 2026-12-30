@@ -25,7 +25,7 @@
 
 ## 2. 分類、標籤和主題：`industry/taxonomy.ts`、`industry/topics.json`
 
-[`industry/taxonomy.ts`](../industry/taxonomy.ts) 定義類別（`CATEGORIES`）、報頭重點發布計數（`RELEASE`）、總述免核對通用詞（`PLAIN_TERMS`）、內容型別（`ITEM_TYPES`）、標籤詞表與近義詞（`CATEGORY_TAGS`、`TOPIC_TAGS`、`ENTITY_TAGS`、`TAG_SYNONYMS`），以及公司名錄和防張冠李戴詞典（`ENTITIES`、`IDENTITY_LEXICON`、`PUBLISHER_DOMAINS`、`IDENTITY_CONTEXT_ALIASES`）。各欄位含義直接看檔案內註釋，改動時注意這幾處聯動：
+[`industry/taxonomy.ts`](../industry/taxonomy.ts) 定義類別（`CATEGORIES`）、報頭重點發布計數（`RELEASE`）、總述免核對通用詞（`PLAIN_TERMS`）、讀者都認得而不必解釋的名字（`WELL_KNOWN`）、內容型別（`ITEM_TYPES`）、標籤詞表與近義詞（`CATEGORY_TAGS`、`TOPIC_TAGS`、`ENTITY_TAGS`、`TAG_SYNONYMS`），以及公司名錄和防張冠李戴詞典（`ENTITIES`、`IDENTITY_LEXICON`、`PUBLISHER_DOMAINS`、`IDENTITY_CONTEXT_ALIASES`）。各欄位含義直接看檔案內註釋，改動時注意這幾處聯動：
 
 - **網址裡的 `key` 上線後不改**：`CATEGORIES` 的 `key` 會進網址和訂閱地址（`/all?category=`、`/feed/category/<key>.xml`）。要讓某一類在公開介面、RSS 和 MCP 裡並進另一類釋出（網頁上仍分開），在 `site/site.ts` 的 `PUBLIC_CATEGORIES` 裡配。
 - **和提示詞同步**：改了 `CATEGORIES`、標籤詞表或 `ITEM_TYPES`，要同步改 `industry/prompts/structure.md`（歸類原則與標籤規則）、`content-understanding.md`（內容型別列舉）和 `selection-score.md`（各內容型別的五維權重表）。
@@ -69,6 +69,7 @@
 | `story-digest.md` | 事件頁的綜述（改之前用 [綜述評測](story-digest-evaluation.md) 並排比較） |
 | `report-period.md`、`report-period-sections.md` | 週報月報的總述和欄目導讀（日報按規則編排，不用提示詞） |
 | `translate-*.md` | 全文翻譯 |
+| `glossary-pick.md`、`glossary-explain.md`、`glossary-check.md` | 名詞解釋（`modules/glossary`）：挑出文章裡讀者可能看不懂的名詞、寫一句解釋、對照依據查核 |
 
 你的站有讀者文字裡不用的詞（誇張的說法、方言詞、讀者看不懂的行話），寫進 `industry/wording.ts`：每項是一個正則和改法。寫完標題、摘要和推薦理由後逐個查，用了就讓模型只改這些詞一次（模型步驟“改用詞”，環境變數 `WORDING_MODEL` 可以單獨選模型）；改完數字有變、標題摘要變空，或模型服務拒絕改寫，就保留原文字。詞表空著就不查，也不多呼叫，模型服務拒絕服務時的告警裡也不列這一步。
 
