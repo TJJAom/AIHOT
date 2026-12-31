@@ -175,11 +175,25 @@ test("固定名單在付費前核對版本；過長原文明確拒絕而不截�
 
 test("worker 首筆無法整理時仍完成後續文章，但整輪明確回報失敗", async () => {
   const bad = await article("bad-first");
-  await sql`UPDATE articles SET body_text=${"過長完整來源".repeat(40000)} WHERE id=${bad}`;
+  const [plan] = await planArticleReadings([bad]);
+  const [{ revision }] = await sql`SELECT revision FROM articles WHERE id=${bad}` as unknown as [{ revision: number }];
+  const [receipt] = await sql`INSERT INTO receipts(logical_key,service,purpose,subject,status)
+    VALUES(${`unsettled-${bad}`},'llm','article_reading',${`article:${bad}@${revision}:${plan!.inputHash}`},'unknown') RETURNING id`;
   const good = await article("good-after");
   await assert.rejects(composePendingReadings(), AggregateError);
   const page = await loadItemDetail(good);
   assert.ok(page.kind === "found" && page.item.body?.zhKind === "reading", "壞首筆不能餓死好後筆");
   const unchanged = await loadItemDetail(bad);
   if (unchanged.kind === "found") assert.equal(unchanged.item.body, null);
+  await sql`DELETE FROM receipts WHERE id=${receipt!.id}`;
+  await composePendingReadings();
+});
+
+test("材料長到放不進一次請求的文章不花錢就結案，之後不再重試，也不讓整輪失敗", async () => {
+  const id = await article("too-long");
+  await sql`UPDATE articles SET body_text=${"過長完整來源".repeat(40000)} WHERE id=${id}`;
+  const before = provider.hits();
+  assert.equal((await composePendingReadings()).find((r) => r.articleId === id)?.status, "insufficient");
+  assert.deepEqual(await composePendingReadings(), []);
+  assert.equal(provider.hits(), before);
 });

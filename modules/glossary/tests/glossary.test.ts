@@ -233,6 +233,35 @@ test("補舊文只用每日用量的一半，新文章照常標", async () => {
   calls.length = 0;
 });
 
+test("還有新文章等著整理時，名詞解釋整輪先讓", async () => {
+  model.pick = () => ({ terms: [pick("Etched", "company")], same: [] });
+  const id = await article("yields", "Etched 的這篇先等。", "額度留給新文章。");
+  const waiting = await article("queued", "Etched 還在排隊。", "還沒整理。");
+  await sql`UPDATE articles SET processing_state = 'new', discovered_at = now() - interval '1 hour', created_at = now() - interval '1 hour' WHERE id = ${waiting}`;
+  calls.length = 0;
+  assert.match((await markPending()).stopped!, /新文章/);
+  assert.equal(calls.length, 0);
+  await sql`UPDATE articles SET processing_state = 'analyzed' WHERE id = ${waiting}`;
+  await markPending();
+  assert.equal((await terms(id))!.length, 1);
+  calls.length = 0;
+});
+
+test("預設模型被拒絕、由備援接手時，補舊文看的是備援的用量", async () => {
+  model.pick = () => ({ terms: [pick("Etched", "company")], same: [] });
+  const old = await article("old-backup", "Etched 的另一篇舊文章。", "三天前的事。");
+  await sql`UPDATE publications SET timeline_at = now() - interval '3 days' WHERE article_id = ${old}`;
+  const [budget] = await sql<{ service: string }[]>`INSERT INTO budgets (service, per_minute, per_hour, per_day, note) VALUES ('llm-backup', 0, 0, 0, '') ON CONFLICT (service) DO UPDATE SET per_day = 0 RETURNING service`;
+  assert.ok(budget);
+  await sql`INSERT INTO receipts (logical_key, service, purpose, status) VALUES ('t-backup', 'llm-backup', 'glossary_pick', 'completed'), ('t-refused', 'llm', 'prefilter_article', 'failed')`;
+  await markPending();
+  assert.equal(await terms(old), undefined);
+  await sql`DELETE FROM receipts WHERE logical_key IN ('t-backup', 't-refused')`;
+  await markPending();
+  assert.equal((await terms(old))!.length, 1);
+  calls.length = 0;
+});
+
 test("文章改了字，舊的標記先收起來，下一輪照新的文字重標；撤回或只給摘要的文章不給名詞", async () => {
   const id = await article("revised", "Etched 發表新晶片。", "Etched 沒有公布價格。");
   model.pick = () => ({ terms: [pick("Etched", "company")], same: [] });

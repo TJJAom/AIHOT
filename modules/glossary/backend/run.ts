@@ -3,7 +3,7 @@ import { shutdownSignal } from "@aihot/backend/lib/shutdown";
 import { failureKind, quotaSpent } from "@aihot/backend/providers/receipts";
 import { annotate } from "./compose.ts";
 import { LookupError } from "./lookup.ts";
-import { halfQuotaLeft, loadArticle, loadTerms, pendingArticles, save, siteEvidence } from "./store.ts";
+import { articlesQueued, halfQuotaLeft, loadArticle, loadTerms, pendingArticles, save, siteEvidence } from "./store.ts";
 
 /** 一輪最多做這麼久就收工，下一輪再從最新的文章做起。 */
 const ROUND_MS = 4 * 60_000;
@@ -19,6 +19,7 @@ const unavailable = (error: unknown) => error instanceof LookupError || quotaSpe
  * 個別文章的錯誤不影響其他文章，最後一起丟出來，留在執行紀錄裡。
  */
 export async function markPending(limit = 40): Promise<{ marked: number; terms: number; stopped?: string }> {
+  if (await articlesQueued()) return { marked: 0, terms: 0, stopped: "還有新文章等著整理，名詞解釋先讓" };
   const until = Date.now() + ROUND_MS;
   let marked = 0, added = 0, olds = 0;
   const errors: Error[] = [];

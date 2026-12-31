@@ -68,6 +68,9 @@ export async function planArticleReadings(articleIds?: string[]) {
  */
 export type ReadingStatus = "written" | "current" | "skipped" | "stale" | "insufficient" | "unusable";
 
+/** 完整材料放不進一次請求。不截短送出，也不重試：材料不變，結果就不會變。 */
+class TooLongError extends Error {}
+
 export async function composeArticleReading(articleId: string, expectedHash?: string): Promise<{ status: ReadingStatus; receiptId?: number; reason?: string }> {
   const input = await inputOf(articleId);
   if (!input) return { status: "skipped" };
@@ -77,7 +80,7 @@ export async function composeArticleReading(articleId: string, expectedHash?: st
   if (saved) return { status: "current" };
   const user = requestText(input);
   // 為 JSON 包裝與取樣參數保留空間；長材料明確停止，不默默截去後半。
-  if (Buffer.byteLength(JSON.stringify({ system: SYSTEM, user })) > 190_000) throw new Error(`文章 ${articleId} 完整材料超過單次閱讀整理上限，需先核對分段方案`);
+  if (Buffer.byteLength(JSON.stringify({ system: SYSTEM, user })) > 190_000) throw new TooLongError(`文章 ${articleId} 完整材料超過單次閱讀整理上限，需先核對分段方案`);
   const subject = `article:${articleId}@${input.revision}:${hash}`;
   // failed 是服務商沒有接（例如額度用完）或回覆不可用，可以再送；只等結果不明的回執。
   const unresolved = await sql`SELECT id,status FROM receipts WHERE purpose='article_reading' AND subject=${subject} AND status IN ('pending','unknown')`;
@@ -102,14 +105,14 @@ export async function composeArticleReading(articleId: string, expectedHash?: st
 }
 
 /** 在材料未變時保存整理（空整理表示這一版材料沒有可用整理），並結清回執。 */
-async function conclude(articleId: string, input: Input, hash: string, sections: ReadingSection[], receiptId: number,
-  outcome: "written" | "insufficient" | "unusable", reason?: string): Promise<{ status: ReadingStatus; receiptId: number; reason?: string }> {
+async function conclude(articleId: string, input: Input, hash: string, sections: ReadingSection[], receiptId: number | null,
+  outcome: "written" | "insufficient" | "unusable", reason?: string): Promise<{ status: ReadingStatus; receiptId?: number; reason?: string }> {
   const status = await sql.begin(async tx => {
     await tx`SELECT id FROM articles WHERE id=${articleId} FOR UPDATE`;
     await tx`SELECT article_id FROM publications WHERE article_id=${articleId} FOR UPDATE`;
     const current = await inputOf(articleId, tx);
     if (!current || fingerprint(current) !== hash) {
-      await completeReceipt(tx, receiptId);
+      if (receiptId !== null) await completeReceipt(tx, receiptId);
       return "stale" as const;
     }
     await tx`INSERT INTO article_readings(article_id,input_revision,analysis_id,override_version,input_hash,prompt_version,sections,receipt_id)
@@ -117,12 +120,12 @@ async function conclude(articleId: string, input: Input, hash: string, sections:
       ON CONFLICT(article_id) DO UPDATE SET input_revision=EXCLUDED.input_revision,analysis_id=EXCLUDED.analysis_id,
         override_version=EXCLUDED.override_version,input_hash=EXCLUDED.input_hash,prompt_version=EXCLUDED.prompt_version,
         sections=EXCLUDED.sections,receipt_id=EXCLUDED.receipt_id,updated_at=now()`;
-    await completeReceipt(tx, receiptId);
+    if (receiptId !== null) await completeReceipt(tx, receiptId);
     // 空整理也可能取代舊提示詞寫的整理，讀者看到的內容會變。
     await announceArticleReading(tx, articleId);
     return outcome;
   });
-  return { status, receiptId, ...(reason && status !== "stale" ? { reason } : {}) };
+  return { status, ...(receiptId === null ? {} : { receiptId }), ...(reason && status !== "stale" ? { reason } : {}) };
 }
 
 /** Worker 補齊所有可公開文章，包括非精選與低分；讀者請求不走此流程。 */
@@ -138,7 +141,12 @@ export async function composePendingReadings(limit = 30) {
   const errors: Error[] = [];
   for (const row of rows) {
     try { results.push({ articleId: row.article_id, ...await composeArticleReading(row.article_id) }); }
-    catch (error) { errors.push(new Error(`${row.article_id}: ${String(error).slice(0, 500)}`, { cause: error })); }
+    catch (error) {
+      // 太長的不花錢就能結案：文章照樣顯示導讀和原文連結。
+      const input = error instanceof TooLongError ? await inputOf(row.article_id) : null;
+      if (input) results.push({ articleId: row.article_id, ...await conclude(row.article_id, input, fingerprint(input), [], null, "insufficient", (error as Error).message) });
+      else errors.push(new Error(`${row.article_id}: ${String(error).slice(0, 500)}`, { cause: error }));
+    }
   }
   if (errors.length) throw new AggregateError(errors, `閱讀整理 ${errors.length} 篇失敗；其餘 ${results.length} 篇已處理。${errors.map(e => e.message).join("；")}`);
   return results;
