@@ -1,0 +1,25 @@
+// 讀者看到的字：簡體轉台灣正體，大陸用語換成台灣的說法；繁體原本就對的字不動。
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { taiwanDeep, taiwanText, toTraditional } from "@aihot/backend/lib/taiwan";
+
+test("來源的簡體原題與作者轉成繁體", () => {
+  assert.equal(taiwanText("高德发布具身仿真平台ABot-Sim 0，打通具身仿真训练全链路，真机补拣货成功率超90%"), "高德發布具身模擬平台ABot-Sim 0，打通具身模擬訓練全鏈路，實機補揀貨成功率超90%");
+  assert.equal(toTraditional("量子位的朋友们"), "量子位的朋友們");
+});
+
+test("繁體裡夾著簡體字，只換那幾個字", () => {
+  assert.equal(taiwanText("B站「AI无限竞技场」年度測評趨勢：00後創作者占比逾半，生活興趣類測評更受青睞"), "B站「AI無限競技場」年度測評趨勢：00後創作者占比逾半，生活興趣類測評更受青睞");
+  assert.equal(taiwanText("在補貨與拣貨測試中，台灣的皇后、公里、岩石、范先生與沈先生都不變"), "在補貨與揀貨測試中，台灣的皇后、公里、岩石、范先生與沈先生都不變");
+});
+
+test("大陸用語換成台灣的說法，跨在兩個詞中間的不誤換", () => {
+  assert.equal(taiwanText("特朗普稱英偉達的芯片供用戶使用，據報道調用接口"), "川普稱輝達的晶片供使用者使用，據報導呼叫介面");
+  for (const same of ["電視頻道", "聲音頻率", "國內存在", "模仿真實世界", "真機器人", "強調用戶端", "使用戶外裝置", "直接口頭說明", "明顯存在", "供應鏈接連斷貨", "預報道路狀況", "編程式", "OpenAI 發布 GPT-6.2 模型"]) assert.equal(taiwanText(same), same);
+});
+
+test("重複套用結果不變；JSON 只換文字、不動結構", () => {
+  const once = taiwanText("谷歌的服务器支持视频和音频，内存与显卡不足");
+  assert.equal(taiwanText(once), once);
+  assert.deepEqual(taiwanDeep({ a: ["網絡", 1, null], b: { 網絡: true } }), { a: ["網路", 1, null], b: { 網絡: true } });
+});

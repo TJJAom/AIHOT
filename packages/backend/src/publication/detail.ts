@@ -3,6 +3,7 @@ import type { OutlineEntry, SiteItemDetail, StoryRef } from "@aihot/contracts/si
 import { ITEM_COPY, SITE } from "@aihot/site";
 import { bodyToMarkdown } from "../content/markdown.ts";
 import { sql } from "../db.ts";
+import { toTraditional } from "../lib/taiwan.ts";
 import { stripTagMarkup } from "../lib/text.ts";
 import { proxyBodyImages } from "../media/imgproxy.ts";
 import { textToHtml } from "../content/sanitize.ts";
@@ -162,7 +163,7 @@ export async function loadItemDetail(id: string, language: "zh" | "original" = "
     x,
     ...(sameEvent ? { reason: null, sameEvent } : {}),
     readingMode: "full",
-    author: row.author,
+    author: row.author && toTraditional(row.author),
     body: reading.body,
     outline: reading.outline,
     relatedStories: related,

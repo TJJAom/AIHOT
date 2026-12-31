@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { sql, type Db } from "../db.ts";
 import { sha256 } from "../lib/ids.ts";
+import { taiwanDeep } from "../lib/taiwan.ts";
 import { chatJson, extractJson } from "../providers/llm.ts";
 import { completeReceipt, ModelOutputError } from "../providers/receipts.ts";
 import { announceArticleReading } from "../publication/reading.ts";
@@ -90,7 +91,7 @@ export async function composeArticleReading(articleId: string, expectedHash?: st
     return conclude(articleId, input, hash, [], error.receiptId, "unusable", error.message);
   }
   if ("insufficient" in response.data) return conclude(articleId, input, hash, [], response.receiptId, "insufficient", response.data.insufficient);
-  const sections = response.data.sections;
+  const sections = taiwanDeep(response.data.sections);
   const paragraphs = sections.flatMap(s => s.paragraphs);
   const normalized = (text: string) => text.replace(/[\p{P}\s]/gu, "");
   if (new Set(paragraphs.map(normalized).filter(p => p.length >= 12)).size < 2 || normalized(paragraphs.join("")) === normalized(input.summary)) {

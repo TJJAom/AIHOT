@@ -20,6 +20,7 @@ import { modelFor, modelRoute } from "../editorial/models.ts";
 import { beijingDate, beijingMidnight } from "@aihot/contracts/time";
 import { sql, type Db, type Tx } from "../db.ts";
 import { newShortId, newUuid } from "../lib/ids.ts";
+import { taiwanText } from "../lib/taiwan.ts";
 import { chatJson } from "../providers/llm.ts";
 import { completeReceipt, failedReceiptId, failureKind, ProviderRejectedError } from "../providers/receipts.ts";
 import { embeddingsAvailable } from "../providers/embeddings.ts";
@@ -335,7 +336,7 @@ async function decide(articleId: string, opts: GroupOptions, revision: number, r
     await markGrouped(articleId, a.revision, { addsValue: false, reason: "未透過內容分析" });
     return { verdict: "standalone" };
   }
-  const title = an.title_zh || a.title;
+  const title = taiwanText(an.title_zh || a.title);
   const query: ReportView = {
     title, source: a.source_name, firstParty: a.first_party, at: a.published_at, publicationTime: a.publication_time, summary: an.summary_zh,
     scope: composite ? "composite" : an.output?.scope === "single" ? "single" : "unknown",

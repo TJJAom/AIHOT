@@ -1,5 +1,6 @@
 // Story digest: rewritten incrementally as reports arrive; contradictions with earlier reporting are
 // stated explicitly. Latest progress is bound to a current public report, not generated independently.
+import { taiwanDeep } from "../lib/taiwan.ts";
 import { z } from "zod";
 import { modelFor } from "../editorial/models.ts";
 import { beijingDate, beijingTime } from "@aihot/contracts/time";
@@ -72,6 +73,7 @@ export async function composeStoryDigest(storyId: number, opts: { rewrite?: bool
     model: await modelFor("digest"), purpose: "story_digest", subject: `story:${storyId}@${ids.length}`, promptVersion: DIGEST_PROMPT_VERSION,
     system: DIGEST_SYSTEM, user, schema: DigestSchema, ...DIGEST_SAMPLING,
   });
+  const text = taiwanDeep(res.data);
   const version = story.version + 1;
   const updated = await sql.begin(async (tx) => {
     const [current] = await tx<{ version: number; merged_into: number | null }[]>`
@@ -84,9 +86,9 @@ export async function composeStoryDigest(storyId: number, opts: { rewrite?: bool
       return false;
     }
     await tx`INSERT INTO story_digests (story_id, version, digest, latest, receipt_id, article_ids, inputs_hash)
-             VALUES (${storyId}, ${version}, ${res.data.digest}, ${latest}, ${res.receiptId}, ${ids}, ${inputsHash})`;
-    await tx`UPDATE stories SET digest = ${res.data.digest}, latest = ${latest}, digest_updated_at = now(),
-               title = CASE WHEN origin = 'manual' OR ${res.data.title} = '' THEN title ELSE ${res.data.title} END,
+             VALUES (${storyId}, ${version}, ${text.digest}, ${latest}, ${res.receiptId}, ${ids}, ${inputsHash})`;
+    await tx`UPDATE stories SET digest = ${text.digest}, latest = ${latest}, digest_updated_at = now(),
+               title = CASE WHEN origin = 'manual' OR ${text.title} = '' THEN title ELSE ${text.title} END,
                version = ${version}, updated_at = now()
              WHERE id = ${storyId}`;
     if (res.receiptId !== null) await completeReceipt(tx, res.receiptId);

@@ -8,6 +8,7 @@ import { WELL_KNOWN } from "@aihot/industry/taxonomy";
 import { modelFor } from "@aihot/backend/editorial/models";
 import { promptText, promptVersion } from "@aihot/backend/editorial/prompts";
 import { looksZh } from "@aihot/backend/editorial/writing";
+import { taiwanText } from "@aihot/backend/lib/taiwan";
 import { chatJson } from "@aihot/backend/providers/llm";
 import { ModelOutputError } from "@aihot/backend/providers/receipts";
 import { homepage, lookUp, officialSite, siteHost, taiwanTitle, type Entry, type Homepage } from "./lookup.ts";
@@ -192,14 +193,14 @@ async function explain(pick: Choice, article: Article, evidenceFor: EvidenceFor,
     const material = materialOf({ entry, site });
     const wiki = entry?.zh ? { lang: "zh" as const, ...entry.zh } : entry?.en ? { lang: "en" as const, title: entry.en, shown: entry.en } : null;
     if (card.kind === "person" && !wiki) return unclear("人物沒有維基條目，不列");
-    const gloss = definition(card.gloss, [pick.text, card.name]);
+    const gloss = taiwanText(definition(card.gloss, [pick.text, card.name]));
     if (gloss.length < 6 || gloss.length > 90 || !looksZh(gloss)) return unclear("解釋的長度或語言不對");
     const evidence = quotes.find((q) => quoted(q, material) >= QUOTED);
     if (!evidence) return unclear(`引用的依據不在材料裡：${checked.quote.slice(0, 120)}`);
     const official = wiki ? null : site?.url ?? (entry?.qid && card.fit === "same" ? await officialSite(entry.qid) : null);
     return {
       draft: {
-        name: card.name || pick.text, kind: card.kind, gloss, aliases: [pick.text.toLowerCase()],
+        name: taiwanText(card.name || pick.text), kind: card.kind, gloss, aliases: [pick.text.toLowerCase()],
         // 只對到產品系列時不記編號：同系列的不同產品不是同一個詞。
         qid: entry && card.fit === "same" ? entry.qid : null, wikiLang: wiki?.lang ?? null, wikiTitle: wiki?.title ?? null,
         wikiLabel: wiki?.lang === "zh" && wiki.shown === wiki.title ? await taiwanTitle(wiki.title) : wiki?.shown ?? null,
@@ -254,13 +255,13 @@ export async function annotate(article: Article, terms: readonly Term[], evidenc
     seen.add(alias);
     const known = inText.find((t) => t.id === pick.known && t.status !== "unclear") ?? inText.find((t) => t.kind === pick.kind && t.aliases.includes(alias));
     // 模型有時把詞和後面的字連在一起（「AI 智慧體市場」）；詞庫認得的寫法就在文章裡，標那一個。
-    if (known && known.status !== "unclear") { mark(known, known.aliases.includes(alias) ? pick.text : surfaceOf(known, passages, lower) ?? pick.text, sentence(pick.note)); continue; }
+    if (known && known.status !== "unclear") { mark(known, known.aliases.includes(alias) ? pick.text : surfaceOf(known, passages, lower) ?? pick.text, taiwanText(sentence(pick.note))); continue; }
     if (known && Date.now() - known.updatedAt.getTime() < RETRY_UNCLEAR_MS) continue;
     const { draft, receipts } = await explain(pick, article, evidenceFor, attemptTag);
     result.receipts.push(...receipts);
     if (draft.status === "unclear") { result.unclear.push(draft); continue; }
     const twin = [...terms, ...result.marks.map((m) => m.term)].find((t) => t.status !== "unclear" && sameTerm(t, draft));
-    mark(twin ?? draft, pick.text, sentence(pick.note));
+    mark(twin ?? draft, pick.text, taiwanText(sentence(pick.note)));
   }
   // 詞庫已經有、模型確認是同一個意思的，也標出來（這篇只是提到，沒有「這篇裡」），公司與機構先。
   const mentioned = inText.filter((t) => picked.same.includes(t.id) && t.status !== "unclear").sort((a, b) => Number(isGroup(b)) - Number(isGroup(a)));
