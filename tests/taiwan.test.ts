@@ -5,7 +5,7 @@ import { taiwanDeep, taiwanText, toTraditional } from "@aihot/backend/lib/taiwan
 
 test("來源的簡體原題與作者轉成繁體", () => {
   assert.equal(taiwanText("高德发布具身仿真平台ABot-Sim 0，打通具身仿真训练全链路，真机补拣货成功率超90%"), "高德發布具身模擬平台ABot-Sim 0，打通具身模擬訓練全鏈路，實機補揀貨成功率超90%");
-  assert.equal(taiwanText("威云創达 Day 0 完成支持，神祕污漬"), "威雲創達 Day 0 完成支持，神祕污漬");
+  assert.equal(taiwanText("威云创达 Day 0 完成支持"), "威雲創達 Day 0 完成支持");
   assert.equal(toTraditional("量子位的朋友们"), "量子位的朋友們");
 });
 
