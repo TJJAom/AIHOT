@@ -86,6 +86,8 @@ const CHECK_VERSION = promptVersion("glossary-check");
 const wellKnown = new RegExp(`^(?:${WELL_KNOWN.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?:[ -]?v?\\d[\\w.]*)?$`, "i");
 
 const sentence = (s: string) => (/[。！？」）]$/.test(s) ? s : `${s.replace(/[.,，、；;]+$/, "")}。`);
+/** 小卡在這一句前面已經寫了「這篇裡：」，不再用「文章」「這篇」開頭。 */
+const noteOf = (note: string) => taiwanText(sentence(note.replace(/^(?:這篇|本篇|本文|文章|文中|原文)(?:文章)?[中裡的]?(?:指出)?[，、：]?\s*/, "")));
 
 interface Picked { picks: Choice[]; same: number[]; receiptId: number }
 
@@ -100,7 +102,7 @@ async function pickTerms(article: Article, inText: readonly Term[], attemptTag?:
   ].join("\n");
   const { data, receiptId } = await chatJson({
     model: await modelFor("glossary"), purpose: "glossary_pick", subject: `article:${article.id}:${article.fingerprint}`,
-    promptVersion: PICK_VERSION, system: promptText("glossary-pick", { wellKnown: WELL_KNOWN.join("、") }), user, schema: Picks, temperature: 0.2, maxTokens: 2400, attemptTag,
+    promptVersion: PICK_VERSION, system: promptText("glossary-pick", { wellKnown: WELL_KNOWN.join("、") }), user, schema: Picks, temperature: 0.2, maxTokens: 4000, attemptTag,
   });
   // 一個詞格式不對，不影響其他的。
   const picks = data.terms.flatMap((t) => Choice.safeParse(t).data ?? []);
@@ -122,6 +124,9 @@ const isAbout = (entry: Entry, names: string) => {
 const siteLine = (h: Homepage) => [h.host, h.title, h.description].filter(Boolean).join("｜");
 
 const Checked = z.object({ verdict: z.enum(["ok", "fix", "drop"]).catch("ok"), entry: z.enum(["same", "other"]).catch("same"), problem: text(300), quote: text(400) });
+
+/** 小卡全站共用，不能講到某一篇文章（「文中提到的是……」「業務內容文章未詳述」）。 */
+const ABOUT_ARTICLE = /(?<![中英日論])文中(?:提|指|的是|說|稱)|本文|這篇|文章(?:未|沒有|稱|指出|提到)|報導(?:未|稱|指出|提到)/;
 
 /** 引文至少要有這個比例真的在材料裡。 */
 const QUOTED = 0.8;
@@ -184,8 +189,9 @@ async function explain(pick: Choice, article: Article, evidenceFor: EvidenceFor,
     receipts.push(receiptId);
     if (checked.verdict === "drop") return unclear("查核認為材料不足，或說的是另一個東西");
     const quotes = [checked.quote, card.quote], wrong = checked.entry === "other" ? card.entry : null;
-    if (checked.verdict === "fix" && checked.problem) {
-      card = await write([`【上一稿】${card.gloss}`, `【查核意見】${checked.problem}`, "照查核意見改掉不對的地方，其他照原來的寫法。"]);
+    const problems = [checked.verdict === "fix" ? checked.problem : "", ABOUT_ARTICLE.test(card.gloss) ? "這張小卡全站共用，不能提到某一篇文章，只寫它本身是什麼。" : ""].filter(Boolean);
+    if (problems.length) {
+      card = await write([`【上一稿】${card.gloss}`, `【查核意見】${problems.join("")}`, "照查核意見改掉不對的地方，其他照原來的寫法。"]);
       quotes.push(card.quote);
     }
     // 條目講的是別的東西時，解釋可以留，但不連過去，也不能拿它當依據。
@@ -195,6 +201,7 @@ async function explain(pick: Choice, article: Article, evidenceFor: EvidenceFor,
     if (card.kind === "person" && !wiki) return unclear("人物沒有維基條目，不列");
     const gloss = taiwanText(definition(card.gloss, [pick.text, card.name]));
     if (gloss.length < 6 || gloss.length > 90 || !looksZh(gloss)) return unclear("解釋的長度或語言不對");
+    if (ABOUT_ARTICLE.test(gloss)) return unclear("解釋講的是某一篇文章，不是它本身");
     const evidence = quotes.find((q) => quoted(q, material) >= QUOTED);
     if (!evidence) return unclear(`引用的依據不在材料裡：${checked.quote.slice(0, 120)}`);
     const official = wiki ? null : site?.url ?? (entry?.qid && card.fit === "same" ? await officialSite(entry.qid) : null);
@@ -255,13 +262,13 @@ export async function annotate(article: Article, terms: readonly Term[], evidenc
     seen.add(alias);
     const known = inText.find((t) => t.id === pick.known && t.status !== "unclear") ?? inText.find((t) => t.kind === pick.kind && t.aliases.includes(alias));
     // 模型有時把詞和後面的字連在一起（「AI 智慧體市場」）；詞庫認得的寫法就在文章裡，標那一個。
-    if (known && known.status !== "unclear") { mark(known, known.aliases.includes(alias) ? pick.text : surfaceOf(known, passages, lower) ?? pick.text, taiwanText(sentence(pick.note))); continue; }
+    if (known && known.status !== "unclear") { mark(known, known.aliases.includes(alias) ? pick.text : surfaceOf(known, passages, lower) ?? pick.text, noteOf(pick.note)); continue; }
     if (known && Date.now() - known.updatedAt.getTime() < RETRY_UNCLEAR_MS) continue;
     const { draft, receipts } = await explain(pick, article, evidenceFor, attemptTag);
     result.receipts.push(...receipts);
     if (draft.status === "unclear") { result.unclear.push(draft); continue; }
     const twin = [...terms, ...result.marks.map((m) => m.term)].find((t) => t.status !== "unclear" && sameTerm(t, draft));
-    mark(twin ?? draft, pick.text, taiwanText(sentence(pick.note)));
+    mark(twin ?? draft, pick.text, noteOf(pick.note));
   }
   // 詞庫已經有、模型確認是同一個意思的，也標出來（這篇只是提到，沒有「這篇裡」），公司與機構先。
   const mentioned = inText.filter((t) => picked.same.includes(t.id) && t.status !== "unclear").sort((a, b) => Number(isGroup(b)) - Number(isGroup(a)));

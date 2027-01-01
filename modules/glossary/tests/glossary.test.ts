@@ -51,6 +51,8 @@ const TOPICS: Topic[] = [
   { qid: "Q3", label: "Etched", description: "American semiconductor company", site: "https://www.etched.example/" },
 ];
 let wikiStatus = 200;
+/** 接下來這麼多次查詢回「搜尋太忙」。 */
+let wikiBusy = 0;
 let lookups = 0;
 function wiki(host: string, q: URLSearchParams): unknown {
   if (host === "www.wikidata.org") {
@@ -72,6 +74,7 @@ network.enableNetConnect(/^(127\.0\.0\.1|localhost):/);
 for (const host of ["zh.wikipedia.org", "en.wikipedia.org", "www.wikidata.org"]) {
   network.get(`https://${host}`).intercept({ path: () => true }).reply(({ path }) => {
     lookups += 1;
+    if (wikiBusy) { wikiBusy -= 1; return { statusCode: 200, data: JSON.stringify({ error: { code: "cirrussearch-too-busy-error" } }) }; }
     return { statusCode: wikiStatus, data: JSON.stringify(wiki(host, new URL(path, `https://${host}`).searchParams)) };
   }).persist();
 }
@@ -135,7 +138,8 @@ test("解釋過的詞整站共用：下一篇只挑詞，不再查證；同一�
   await markPending();
   assert.equal(lookups, before);
   assert.deepEqual(steps(), ["pick"]);
-  assert.equal((await terms(same))![0]!.note, "這篇用它比較兩個版本。");
+  // 小卡前面已經有「這篇裡：」，開頭不再重複。
+  assert.equal((await terms(same))![0]!.note, "用它比較兩個版本。");
 
   const company = await article("company", "Perplexity 推出新的瀏覽器。", "Perplexity 說會先開放給付費用戶。");
   model.pick = () => ({ terms: [pick("Perplexity", "company")], same: [] });
@@ -179,6 +183,14 @@ test("寫不出依據的解釋不採用，也不會每篇重查；查核挑出�
   await markPending();
   assert.deepEqual((await terms(other))!.map((t) => [t.surface, t.link]), [["推理", null]]);
   calls.length = 0;
+  // 小卡全站共用：講到某一篇文章的，就算查核說沒問題也重寫。
+  const shared = await article("shared", "Orbit 這次拿下第一。", "Orbit 由一間新公司開發。");
+  model.pick = () => ({ terms: [pick("Orbit", "model")], same: [] });
+  model.explain = (user) => ({ entry: 0, fit: "same", site: "", name: "", kind: "model", gloss: `一間新公司開發的 AI 模型${user.includes("【查核意見】這張小卡全站共用") ? "" : "，用途文章未詳述"}。`, quote: "Orbit 由一間新公司開發" });
+  model.check = () => ({ verdict: "ok", problem: "", quote: "Orbit 由一間新公司開發" });
+  await markPending();
+  assert.deepEqual((await terms(shared))!.map((t) => t.gloss), ["一間新公司開發的 AI 模型。"]);
+  calls.length = 0;
   // 挑詞的回覆不能用：這一版當作沒有要標的，不重送。
   const broken = await article("broken", "Etched 又出現一次。", "這篇的回覆壞掉了。");
   model.pick = () => "不是清單";
@@ -200,7 +212,10 @@ test("模型或維基停掉時文章照常公開，恢復後接著標；結果�
   assert.match((await markPending()).stopped!, /429/);
   wikiStatus = 200;
   assert.equal(await terms(id), undefined);
-  assert.equal((await markPending()).marked, 1);
+  // 維基的搜尋只是一時排滿：等一下再問，這一輪不必停。
+  wikiBusy = 1;
+  assert.deepEqual(await markPending().then(({ marked, stopped }) => ({ marked, stopped })), { marked: 1, stopped: undefined });
+  assert.equal(wikiBusy, 0);
   assert.deepEqual((await terms(id))!.map((t) => t.surface), ["Etched"]);
 
   const unsure = await article("unsure", "Etched 的這篇在送出後斷線。", "模型可能已經收到，也可能沒有。");

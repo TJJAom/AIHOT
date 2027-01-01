@@ -2,7 +2,7 @@
 // 是不是同一個東西由 compose.ts 的模型看上下文判斷。
 //
 // 維基媒體的限額（2026）：帶聯絡方式的 User-Agent 每分鐘 200 次，收到 429 要停一下。查詢一次送一個、隔開
-// PAUSE_MS；被拒絕就丟 LookupError，這一輪先停，下一輪再查。
+// PAUSE_MS；被拒絕就丟 LookupError，這一輪先停，下一輪再查。搜尋排隊排滿的多半幾秒就好，先等一下再問。
 import { setTimeout as sleep } from "node:timers/promises";
 import * as cheerio from "cheerio";
 import { SITE } from "@aihot/site";
@@ -13,6 +13,9 @@ import { squash } from "./text.ts";
 
 const USER_AGENT = `${SITE.crawlerName} (${config.siteUrl}/about)`;
 const PAUSE_MS = 350;
+/** 維基的搜尋一時排滿時的代碼。上線頭一天半，388 輪裡有 96 輪因為它提早停。 */
+const BUSY = "cirrussearch-too-busy-error";
+const BUSY_PAUSE_MS = 3000;
 
 /** 維基百科或 Wikidata 暫時查不了（限流、連線失敗）。 */
 export class LookupError extends Error {}
@@ -34,7 +37,7 @@ export interface Homepage { host: string; url: string; title: string; descriptio
 type Json = Record<string, any>;
 let last = 0;
 
-async function ask(host: string, params: Record<string, string>): Promise<Json> {
+async function ask(host: string, params: Record<string, string>, tries = 3): Promise<Json> {
   const wait = last + PAUSE_MS - Date.now();
   if (wait > 0) await sleep(wait);
   last = Date.now();
@@ -49,6 +52,10 @@ async function ask(host: string, params: Record<string, string>): Promise<Json> 
   }
   if (status !== 200) throw new LookupError(`${host}: HTTP ${status}`);
   const json = JSON.parse(text) as Json;
+  if (json.error?.code === BUSY && tries > 1) {
+    await sleep(BUSY_PAUSE_MS);
+    return ask(host, params, tries - 1);
+  }
   if (json.error) throw new LookupError(`${host}: ${json.error.code}`);
   return json;
 }
